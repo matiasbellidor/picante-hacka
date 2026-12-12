@@ -311,7 +311,7 @@ def test_ataque_va_a_la_copia_y_la_ip_queda_marcada(portero, tiendas, ruta, quer
     assert filas(tiendas["db_real"], "SELECT 1 FROM usuarios WHERE email = 'atacante@malo.test'") == []
     assert filas(tiendas["db_copia"], "SELECT 1 FROM usuarios WHERE email = 'atacante@malo.test'") == [(1,)]
     # La copia tiene los usuarios ficticios (no hay ningún dato real ahí).
-    assert filas(tiendas["db_copia"], "SELECT COUNT(*) FROM usuarios WHERE email LIKE '%@ejemplo.invalid'")[0][0] >= 10
+    assert filas(tiendas["db_copia"], "SELECT COUNT(*) FROM usuarios WHERE email LIKE '%example.%'")[0][0] >= 15
 
     todas = decisiones(tiendas["decisiones"], ip)
     assert todas[0]["motivo"] == "ataque" and todas[0]["destino"] == COPIA
