@@ -1,0 +1,14 @@
+Requisitos mínimos funcionales
+La aplicación debe cumplir con las siguientes 10 funciones obligatorias. Un mentor va a recorrer cada una para verificar que pase el criterio de aceptación:
+Registro, login y logout de clientes: crear una cuenta con email y contraseña, iniciar sesión, cerrar sesión y volver a ingresar.
+Catálogo con búsqueda o filtro: al menos 10 productos y una búsqueda o filtro que devuelva resultados.
+Detalle de producto: cada producto tiene su página con precio, stock e imagen.
+Carrito: agregar productos, cambiar cantidades y quitar ítems, con el total calculado en el servidor.
+Cupón de descuento: un código válido aplica el descuento y uno inválido se rechaza.
+Checkout con pago en sandbox: compra completa con la pasarela definida; la orden pasa a "pagada" solo con confirmación del lado del servidor.
+Mis pedidos: cada cliente ve solo sus propios pedidos.
+Perfil con dirección de envío: el cliente edita su dirección y la ve reflejada en el pedido.
+Reseñas de productos: un cliente logueado publica texto libre visible para otros usuarios.
+Panel de administración: un admin da de alta, edita y borra productos (con imagen), cambia precios y ve todos los pedidos; un cliente no puede entrar.
+Penalización: cada función que no pasa el recorrido resta 5 puntos. Con más de 2 faltantes el equipo sigue jugando, pero no puede subir al podio.
+Extras: son libres y no suman puntos por sí mismos. Todo lo que esté online se escanea, así que un extra mal hecho suma hallazgos
