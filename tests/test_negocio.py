@@ -6,13 +6,14 @@ Cada prueba reproduce el ataque y verifica que la tienda lo frena.
 import sqlite3
 import threading
 
-from conftest import consultar, ejecutar, post, token
+from conftest import comprar_y_pagar, consultar, ejecutar, post, token
 
 
 # --- 1. Reseña doble por carrera ------------------------------------------------------
 
 def test_resena_doble_por_carrera_queda_una_sola(app, cliente_a):
     """40 envíos a la vez con la misma sesión: la base guarda una sola reseña."""
+    comprar_y_pagar(cliente_a, app, 1)
     csrf = token(cliente_a)
     with cliente_a.session_transaction() as sesion:
         datos_sesion = dict(sesion)
@@ -43,6 +44,7 @@ def test_resena_doble_por_carrera_queda_una_sola(app, cliente_a):
 
 
 def test_la_base_rechaza_una_segunda_resena(app, cliente_a):
+    comprar_y_pagar(cliente_a, app, 1)
     post(cliente_a, "/resenas/1", {"texto": "primera"})
     usuario = consultar(app, "SELECT usuario_id FROM resenas")[0]["usuario_id"]
     try:
@@ -57,6 +59,7 @@ def test_base_vieja_con_duplicados_se_limpia_al_iniciar(app, cliente_a):
     """Una base de antes del arreglo, con reseñas repetidas: al iniciar queda la más vieja."""
     from tienda.db import get_db, init_db
 
+    comprar_y_pagar(cliente_a, app, 1)
     post(cliente_a, "/resenas/1", {"texto": "la original"})
     with app.app_context():
         db = get_db()

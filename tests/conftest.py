@@ -171,6 +171,16 @@ def comprar(cliente, app, cantidad_productos=1):
     return pedido_id
 
 
+def comprar_y_pagar(cliente, app, producto_id):
+    """Compra y paga el producto (regla: solo reseña quien tiene un pedido PAGADO con él)."""
+    agregar(cliente, producto_id, 1)
+    pedido_id = checkout(cliente)
+    assert pedido_id is not None, "no se pudo crear el pedido de prueba"
+    pagar_simulado(cliente, pedido_id)
+    assert estado_pedido(app, pedido_id) == "pagada", "no se pudo pagar el pedido de prueba"
+    return pedido_id
+
+
 def estado_pedido(app, pedido_id):
     return consultar(app, "SELECT estado FROM pedidos WHERE id = ?", (pedido_id,))[0]["estado"]
 

@@ -263,6 +263,12 @@ def test_recorrido_completo_de_un_cliente_nunca_se_desvia(portero, tiendas):
     assert c.get("/pedidos/").status_code == 200
     assert c.get("/perfil/").status_code == 200
 
+    # Pago confirmado por la pasarela (no pasa por el portero ni viene de la IP del cliente):
+    # se marca pagado en la base real, porque solo puede reseñar quien pagó el producto.
+    with sqlite3.connect(tiendas["db_real"]) as conexion:
+        conexion.execute("UPDATE pedidos SET estado = 'pagada', pagado = CURRENT_TIMESTAMP WHERE estado = 'pendiente'")
+    assert filas(tiendas["db_real"], "SELECT estado FROM pedidos") == [("pagada",)]
+
     # Reseña con comillas y guiones.
     assert post(c, "/resenas/2", {"texto": RESENA}, pagina="/productos/2").status_code == 302
     assert "Excelente mate" in c.get("/productos/2").get_data(as_text=True)

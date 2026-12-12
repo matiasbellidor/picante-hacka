@@ -14,6 +14,7 @@ from conftest import (
     aplicar_cupon,
     checkout,
     comprar,
+    comprar_y_pagar,
     consultar,
     ejecutar,
     estado_pedido,
@@ -275,6 +276,7 @@ def test_caracteres_de_control_se_rechazan(app, cliente_a, admin):
     assert usuario["direccion"] == DIRECCION_A and not any(m in usuario["nombre"] for m in MALOS)
 
     producto = productos_con_stock(app)[0]["id"]
+    comprar_y_pagar(cliente_a, app, producto)  # así el rechazo es por el texto, no por no haber comprado
     for malo in MALOS:
         post(cliente_a, f"/resenas/{producto}", {"texto": f"reseña{malo}falsa"})
         post(admin, "/admin/productos/nuevo",
