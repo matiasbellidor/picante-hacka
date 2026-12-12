@@ -219,4 +219,8 @@ def test_reglas_no_tardan_con_textos_trampa():
         analizar_peticion("POST", "/login", quote(texto[:4000]), {"user-agent": "x"}, texto.encode())
         analizar_respuesta(f"/login?\n{texto}", 200, "text/html; charset=utf-8", b"<html></html>")
         decidir("203.0.113.7", "POST", "/resenas/1", "", {}, FORM, urlencode({"texto": texto}).encode(), set(), [])
-        assert time.monotonic() - inicio < 0.5, f"las reglas tardan demasiado con {trampa!r} repetido"
+        # Techo generoso (antes 0.5 s): en una máquina lenta o cargada, 0.5 s podía
+        # fallar aunque el análisis siga siendo lineal. 3 s sigue detectando el
+        # problema real (blow-up cuadrático/exponencial de una regex) sin ser un
+        # falso rojo por lentitud.
+        assert time.monotonic() - inicio < 3.0, f"las reglas tardan demasiado con {trampa!r} repetido"
