@@ -73,6 +73,13 @@ class Eco:
         self.servidor.server_close()
 
 
+@pytest.fixture(autouse=True)
+def modo_activo(monkeypatch):
+    """Estas pruebas miran el desvío a la copia: el portero tiene que estar en modo activo
+    (sin PORTERO_MODO queda en sombra y nunca desvía)."""
+    monkeypatch.setenv("PORTERO_MODO", "activo")
+
+
 @pytest.fixture
 def ecos(tmp_path):
     real, copia = Eco("real"), Eco("copia")
@@ -288,6 +295,7 @@ def portero_gunicorn(tmp_path):
         "PORTERO_REAL": real.url, "PORTERO_COPIA": copia.url,
         "PORTERO_DECISIONES": str(tmp_path / "decisiones.jsonl"),
         "PORTERO_LECTURA": "1",
+        "PORTERO_MODO": "activo",
     }
     proceso = subprocess.Popen(
         [sys.executable, "-m", "gunicorn", "--config", os.path.join(RAIZ, "portero", "gunicorn_portero.py"),
