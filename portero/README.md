@@ -1,0 +1,127 @@
+# El portero
+
+Un portero adelante de la tienda. Los clientes normales pasan a la tienda **real**.
+Los atacantes (solo cuando estamos seguros) van a una tienda **copia** con datos falsos,
+donde grabamos todo lo que hacen y lo convertimos en pruebas.
+
+```
+Visitante → PORTERO :9000 ─┬─ normal   → tienda REAL  :9001 (base real)
+                           └─ atacante → tienda COPIA :9002 (base con datos falsos)
+                                              ↓
+                                  graba el ataque (copia.jsonl)
+                                              ↓
+                       genera pruebas → se corren contra la REAL
+```
+
+## Reglas
+
+1. **Solo desvía cuando está seguro.** Desvían: rutas trampa (`/.env`, `/.git/config`...),
+   archivos sensibles (`/phpmyadmin`, `/backup`...), inyección SQL, `<script>` y parecidos,
+   `../`, y herramientas de ataque en el User-Agent (sqlmap, nikto, nuclei...).
+2. **Lo dudoso solo se anota** (va a la real): mirar `/pedidos/5`, cantidades negativas,
+   campos `rol=admin`, URLs internas, comandos. Ante la duda, a la real.
+3. **IP marcada queda marcada:** todo lo que haga después va a la copia
+   (se olvida al reiniciar el portero).
+4. **Si la copia se cae**, el atacante recibe un error genérico. **Nunca** se lo manda a la real.
+5. **Lista blanca:** las IPs de `PORTERO_LISTA_BLANCA` nunca se desvían.
+
+Para no desviar a un cliente por error:
+- Las contraseñas y el CSRF **no se analizan** (una clave como `Hola'#2026` no desvía).
+- En reseñas, nombre y dirección, la inyección SQL solo cuenta si es clara
+  (`union select`, `or 1=1`, `sleep(5)`...). "Muy bueno 'de verdad' -- 10 puntos" no desvía.
+- No se miran las cookies ni el Referer.
+
+## Archivos
+
+| Archivo | Qué es |
+|---|---|
+| `portero.py` | El portero: recibe, decide, reenvía y anota |
+| `reglas.py` | La decisión (usa las reglas de `tienda/reglas_vigia.py` sin cambiarlas) |
+| `datos_falsos.py` | Siembra la copia con usuarios, direcciones, pedidos y reseñas inventados (`@ejemplo.invalid`) |
+| `generar_pruebas.py` | Convierte los ataques grabados en `tests/test_desde_ataques.py` |
+| `levantar.sh` | Levanta real, copia y portero en `127.0.0.1` |
+| `decisiones.jsonl` | Una línea por visita: IP, ruta, etiquetas, destino (sin contraseñas). Se crea al usarlo |
+| `copia.jsonl` | Registro de la tienda copia (lo que hizo el atacante). Se crea al usarlo |
+| `copia.db` | Base de la copia (datos falsos). Se crea al usarlo |
+
+Los `.jsonl` y `.db` no se suben al repo.
+
+## Cómo correrlo
+
+```bash
+# Desde la raíz del repo. Necesita flask y gunicorn (requirements.txt).
+PORTERO_LISTA_BLANCA="1.2.3.4,10.0.0.0/8" bash portero/levantar.sh
+```
+
+Todo queda en `127.0.0.1` (nada expuesto a la red). Ctrl+C apaga los tres.
+
+Variables útiles:
+
+| Variable | Para qué |
+|---|---|
+| `PYTHON` | Python a usar (por defecto `python3`) |
+| `PORTERO_LISTA_BLANCA` | IPs o redes que nunca se desvían, separadas por coma |
+| `PORTERO_PROXIES` | Cuántos proxies hay **adelante** del portero (por defecto 0). Ver "Cuidado" |
+| `DATABASE_REAL` | Base de la tienda real (por defecto `instance/tienda.db`) |
+| `PORTERO_TIMEOUT` | Segundos máximos de espera a la tienda (por defecto 10) |
+
+## Demo (salida real)
+
+En Linux, `curl --interface 127.0.0.2` sale desde otra IP local: así el cliente
+(`127.0.0.1`) y el atacante (`127.0.0.2`) son dos visitantes distintos.
+
+```bash
+B=http://127.0.0.1:9000
+# Cliente normal
+curl -s -o /dev/null -w "%{http_code}\n" "$B/?q=mate"                                   # 200
+# Atacante
+curl -s -o /dev/null -w "%{http_code}\n" --interface 127.0.0.2 "$B/.env"                # 404 (de la copia)
+curl -s -o /dev/null -w "%{http_code}\n" --interface 127.0.0.2 "$B/?q=%27%20OR%201%3D1--"   # 200 (de la copia)
+curl -s -o /dev/null -w "%{http_code}\n" --interface 127.0.0.2 "$B/productos/1"         # 200 (sigue en la copia)
+```
+
+Lo que anotó el portero (`decisiones.jsonl`, resumido):
+
+```
+127.0.0.1 GET /registro                      -> real  normal
+127.0.0.1 POST /registro                     -> real  normal
+127.0.0.1 GET / q=mate                       -> real  normal
+127.0.0.2 GET /.env                          -> copia ataque      [ruta_sensible, trampa]
+127.0.0.2 GET / q=' OR 1=1--                 -> copia ip_marcada  [sqli]
+127.0.0.3 GET / q=<script>alert(1)</script>  -> copia ataque      [xss]
+127.0.0.4 GET / id=1  (User-Agent sqlmap)    -> copia ataque      [scanner]
+127.0.0.4 GET /static/../../etc/passwd       -> copia ip_marcada  [traversal]
+127.0.0.2 GET /productos/1                   -> copia ip_marcada
+127.0.0.5 GET /.env   (lista blanca)         -> real  lista_blanca [ruta_sensible, trampa]
+```
+
+Después, convertir los ataques en pruebas y correrlas contra la tienda real:
+
+```bash
+python -m portero.generar_pruebas        # "13 ataques únicos -> tests/test_desde_ataques.py"
+python -m pytest -q tests
+```
+
+Cada prueba generada repite un ataque (método + ruta + parámetros, sin secretos) contra una
+tienda real nueva y verifica: que no hay error 500, que no se filtra nada (errores internos,
+hashes, datos de otro usuario) y que el texto del ataque no vuelve sin escapar.
+
+## Pruebas del portero
+
+`tests/test_portero.py`:
+- un cliente normal completo (registro, login, catálogo, buscar "mate", carrito, cupón,
+  checkout, perfil, reseña) con clave, nombre y dirección "raros" **nunca** se desvía;
+- `/.env`, `?q=' OR 1=1--`, `<script>`, `../` y User-Agent sqlmap **sí** se desvían;
+- la IP marcada sigue yendo a la copia; otro visitante sigue en la real;
+- la lista blanca nunca se desvía; un `X-Forwarded-For` falso no sirve para esquivar;
+- copia caída → error genérico 502, y la real no recibe nada;
+- el reenvío conserva método, ruta, query, cuerpo, headers y varias cookies.
+
+## Cuidado
+
+- **Detrás de un túnel o proxy** todas las visitas llegan desde `127.0.0.1`. Sin
+  `PORTERO_PROXIES=1`, el primer atacante marcaría esa IP y **todos** irían a la copia.
+  Con `PORTERO_PROXIES=1` el portero usa la IP que pone el túnel en `X-Forwarded-For`
+  (solo si de verdad hay un túnel adelante; si no, cualquiera la falsea).
+- El atacante desviado pierde su sesión de la real (la copia tiene otra clave). Es a propósito.
+- No se pone adelante de la tienda online sin que el equipo lo decida.
