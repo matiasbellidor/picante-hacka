@@ -3,10 +3,11 @@
 import hmac
 import secrets
 import time
+import unicodedata
 from collections import defaultdict, deque
 from functools import wraps
 
-from flask import abort, g, redirect, request, session, url_for
+from flask import abort, current_app, g, redirect, request, session, url_for
 from markupsafe import Markup, escape
 
 from .db import get_db
@@ -21,9 +22,11 @@ def usuario_actual():
         uid = session.get("usuario_id")
         if uid is not None:
             g.usuario = get_db().execute(
-                "SELECT id, email, rol, nombre, direccion FROM usuarios WHERE id = ?", (uid,)
+                "SELECT id, email, rol, nombre, direccion, ver_sesion FROM usuarios WHERE id = ?", (uid,)
             ).fetchone()
-            if g.usuario is None:
+            # ver_sesion cambia al cerrar sesión: una cookie copiada antes del logout deja de servir.
+            if g.usuario is None or g.usuario["ver_sesion"] != session.get("ver_sesion"):
+                g.usuario = None
                 session.clear()
     return g.usuario
 
@@ -58,7 +61,39 @@ def iniciar_sesion(usuario_id):
     session.clear()
     session.permanent = True
     session["usuario_id"] = usuario_id
+    fila = get_db().execute("SELECT ver_sesion FROM usuarios WHERE id = ?", (usuario_id,)).fetchone()
+    session["ver_sesion"] = fila["ver_sesion"] if fila else None
     session["csrf"] = secrets.token_urlsafe(32)
+
+
+def cerrar_sesion():
+    """Cierra la sesión en este navegador y anula cualquier copia de la cookie."""
+    uid = session.get("usuario_id")
+    if uid is not None:
+        db = get_db()
+        db.execute("UPDATE usuarios SET ver_sesion = ver_sesion + 1 WHERE id = ?", (uid,))
+        db.commit()
+    session.clear()
+
+
+# --- Texto libre ------------------------------------------------------------
+
+# Se permiten: salto de línea y tab (solo en textos de varias líneas) y el "unidor"
+# de emojis (U+200D). Se rechaza el resto de los caracteres de control e invisibles,
+# incluidos los que dan vuelta el texto (U+202E y similares).
+_PERMITIDOS_MULTILINEA = {"\n", "\t"}
+_INVISIBLES_OK = {"\u200d"}
+
+
+def texto_limpio(valor, largo=None, multilinea=False):
+    """Recorta espacios (y el largo si se indica). Devuelve None si hay caracteres de control."""
+    texto = (valor or "").replace("\r\n", "\n").strip()
+    for c in texto:
+        if c in _INVISIBLES_OK or (multilinea and c in _PERMITIDOS_MULTILINEA):
+            continue
+        if unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co"):
+            return None
+    return texto[:largo] if largo else texto
 
 
 # --- CSRF -------------------------------------------------------------------
@@ -114,7 +149,9 @@ def _headers(respuesta):
     respuesta.headers["X-Frame-Options"] = "DENY"
     respuesta.headers["X-Content-Type-Options"] = "nosniff"
     respuesta.headers["Referrer-Policy"] = "same-origin"
-    if request.is_secure:
+    # HSTS en producción: con COOKIE_SEGURA=1 el sitio va siempre por HTTPS
+    # (aunque el HTTPS lo termine el proxy de la plataforma).
+    if request.is_secure or current_app.config.get("SESSION_COOKIE_SECURE"):
         respuesta.headers["Strict-Transport-Security"] = "max-age=31536000"
     # Las páginas con datos personales no se guardan en caché.
     if session.get("usuario_id"):

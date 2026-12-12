@@ -2,7 +2,8 @@
 
 Copia de vigia/reglas.py: la carpeta vigia/ no se instala con la tienda.
 Si se cambia una regla, cambiarla en los dos lados. Única diferencia:
-el catálogo tiene además el tipo "trampa" (rutas trampa de registro.py).
+el catálogo tiene además los tipos "trampa" (rutas trampa) y "error_servidor"
+(respuestas 500), que pone registro.py.
 
 Cada regla mira la petición (o la respuesta) y, si encuentra algo,
 devuelve un "hallazgo" con: tipo de ataque, gravedad, puntos,
@@ -103,6 +104,12 @@ CATALOGO = {
         "gravedad": "ALTA",
         "explicacion": "Pidió una ruta que ningún usuario normal pide (/.env, /.git/config, /backup.sql...). Casi seguro es un atacante.",
         "arreglo": "No es una falla: la ruta no existe y responde 404. Sirve para identificar la IP y revisar todo lo que hizo.",
+    },
+    "error_servidor": {
+        "nombre": "La tienda respondió un error 500",
+        "gravedad": "MEDIA",
+        "explicacion": "Algo explotó adentro. El usuario ve un mensaje genérico, pero si un atacante lo provoca a propósito, encontró una entrada que el código no esperaba.",
+        "arreglo": "Mirar la petición (ruta, query y cuerpo) en el registro, reproducirla en una prueba y validar esa entrada.",
     },
     # --- Hallazgos en la RESPUESTA (lo que sale de la tienda) ---
     "fuga_error_sql": {

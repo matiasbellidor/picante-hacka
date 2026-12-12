@@ -11,7 +11,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DATABASE=/data/tienda.db \
     # Nunca modo debug en producción.
     FLASK_DEBUG=0 \
+    # Producción va por HTTPS: cookie solo por HTTPS y header HSTS.
+    COOKIE_SEGURA=1 \
     PORT=8000
+
+# Variables que se ponen en la plataforma (no acá):
+# - SECRET_KEY y PAGO_SECRETO: secretos, obligatorios.
+# - PROXIES=1 si la plataforma pone un proxy adelante (casi siempre): IP real del cliente.
+# - PAGO_SIMULADO: apagada por defecto. Hasta tener la pasarela real hay que poner
+#   PAGO_SIMULADO=1 a mano, sabiendo que con ella cualquiera puede "pagar" gratis (sandbox).
 
 WORKDIR /app
 

@@ -10,11 +10,10 @@ Todas las respuestas pasan además por los oráculos de conftest.py:
 
 import hashlib
 import hmac
+import io
 import json
 import re
 from urllib.parse import quote
-
-import pytest
 
 from conftest import (
     CLAVE,
@@ -209,7 +208,8 @@ def test_cupon_no_se_puede_reutilizar(app, cliente_a):
     primero = checkout(cliente_a)
     assert consultar(app, "SELECT descuento FROM pedidos WHERE id = ?", (primero,))[0]["descuento"] > 0
 
-    # Segunda compra: el mismo cupón ya no se acepta.
+    # Segunda compra (después de pagar la primera): el mismo cupón ya no se acepta.
+    pagar_simulado(cliente_a, primero)
     agregar(cliente_a, producto, 1)
     aplicar_cupon(cliente_a, "BIENVENIDA10")
     with cliente_a.session_transaction() as sesion:
@@ -227,9 +227,12 @@ def test_cupon_en_dos_pestanas_se_usa_una_sola_vez(app, cliente_a):
     agregar(cliente_a, producto, 1)
     aplicar_cupon(cliente_a, "BIENVENIDA10")
     aplicar_cupon(otra_pestana, "BIENVENIDA10")
-    checkout(cliente_a)
+    primero = checkout(cliente_a)
+    # Se paga el primero: si no, la regla de "un pedido pendiente por cliente" frenaría el segundo
+    # y la prueba no estaría probando el cupón.
+    pagar_simulado(cliente_a, primero)
     agregar(otra_pestana, producto, 1)
-    checkout(otra_pestana)
+    assert checkout(otra_pestana) is not None
 
     con_descuento = consultar(app, "SELECT id FROM pedidos WHERE descuento > 0")
     assert len(con_descuento) == 1
@@ -497,16 +500,68 @@ def test_ninguna_respuesta_filtra_hashes_ni_trazas(app, cliente_a, cliente_b, ad
         assert "scrypt:" not in valor and "password_hash" not in valor
 
 
-# === Admin CRUD (lo está completando Cami) ==========================================
+# === Admin CRUD =====================================================================
 
-@pytest.mark.skip(reason="Admin CRUD en construcción (admin.py, Cami): todavía no hay rutas de alta/edición/borrado "
-                         "ni de subida de imagen. Completar cuando estén: cliente -> 403 en cada ruta, "
-                         "subir .php/.svg/.html -> rechazado, nombre de archivo al azar, precio <= 0 rechazado.")
-def test_admin_crud_protegido_y_subida_solo_imagenes():
-    pass
+PNG_MINIMO = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
 
-@pytest.mark.skip(reason="Edición/borrado de reseñas todavía no existe (resenas.py, Matías). "
-                         "Completar: B no puede editar ni borrar la reseña de A (403/404).")
-def test_b_no_edita_ni_borra_resena_de_a():
-    pass
+def _form_producto(nombre="Producto nuevo", precio="1234,50", stock="5", archivo=None):
+    datos = {"nombre": nombre, "descripcion": "desc", "precio": precio, "stock": stock}
+    if archivo is not None:
+        datos["imagen"] = archivo
+    return datos
+
+
+def test_admin_crud_protegido_y_subida_solo_imagenes(app, cliente_a, anon, admin, tmp_path):
+    app.config["CARPETA_SUBIDAS"] = str(tmp_path / "subidas")
+    producto = productos_con_stock(app)[0]["id"]
+    rutas_get = ["/admin/", "/admin/productos/nuevo", f"/admin/productos/{producto}/editar"]
+    rutas_post = ["/admin/productos/nuevo", f"/admin/productos/{producto}/editar",
+                  f"/admin/productos/{producto}/baja", f"/admin/productos/{producto}/reactivar"]
+
+    # Cliente: 403 en todo. Anónimo: al login. Nada cambia en la base.
+    antes = consultar(app, "SELECT * FROM productos ORDER BY id")
+    for ruta in rutas_get:
+        assert cliente_a.get(ruta).status_code == 403, ruta
+        respuesta = anon.get(ruta)
+        assert respuesta.status_code == 302 and "/login" in respuesta.headers["Location"], ruta
+    for ruta in rutas_post:
+        assert post(cliente_a, ruta, _form_producto(precio="1")).status_code == 403, ruta
+        assert post(anon, ruta, _form_producto(precio="1")).status_code == 302, ruta
+    assert consultar(app, "SELECT * FROM productos ORDER BY id") == antes
+
+    # Subidas que NO son imágenes (o que mienten la extensión): rechazadas.
+    malas = [(b"<?php system($_GET['c']); ?>", "shell.php"), (b"<svg onload=alert(1)>", "x.svg"),
+             (b"<script>alert(1)</script>", "x.html"), (b"<?php echo 1; ?>", "foto.png"),
+             (PNG_MINIMO, "foto.png.php")]
+    for contenido, nombre in malas:
+        post(admin, "/admin/productos/nuevo", _form_producto(nombre=f"Malo {nombre}",
+             archivo=(io.BytesIO(contenido), nombre)), content_type="multipart/form-data")
+    assert consultar(app, "SELECT id FROM productos WHERE nombre LIKE 'Malo %'") == []
+
+    # Precios inválidos: rechazados.
+    for precio in ["0", "-1", "abc", "1e9", "0,00", ""]:
+        post(admin, "/admin/productos/nuevo", _form_producto(nombre=f"Precio {precio}", precio=precio))
+    assert consultar(app, "SELECT id FROM productos WHERE nombre LIKE 'Precio %'") == []
+
+    # Control: una imagen PNG real se guarda con nombre al azar, no el del usuario.
+    respuesta = post(admin, "/admin/productos/nuevo", _form_producto(
+        archivo=(io.BytesIO(PNG_MINIMO), "../../mi-foto.png")), content_type="multipart/form-data")
+    assert respuesta.status_code == 302
+    creado = consultar(app, "SELECT imagen, precio_centavos FROM productos WHERE nombre = 'Producto nuevo'")
+    assert len(creado) == 1 and creado[0]["precio_centavos"] == 123450
+    assert re.fullmatch(r"subidas/[0-9a-f]{32}\.png", creado[0]["imagen"])
+
+
+def test_b_no_edita_ni_borra_resena_de_a(app, cliente_a, cliente_b):
+    producto = productos_con_stock(app)[0]["id"]
+    post(cliente_a, f"/resenas/{producto}", {"texto": "La reseña de A"})
+    resena = consultar(app, "SELECT id FROM resenas WHERE texto = 'La reseña de A'")[0]["id"]
+
+    assert post(cliente_b, f"/resenas/borrar/{resena}").status_code == 404
+    assert cliente_b.get(f"/resenas/borrar/{resena}").status_code == 405
+    assert consultar(app, "SELECT id FROM resenas WHERE id = ?", (resena,)) != []
+
+    # Control: A sí puede borrar la suya.
+    assert post(cliente_a, f"/resenas/borrar/{resena}").status_code == 302
+    assert consultar(app, "SELECT id FROM resenas WHERE id = ?", (resena,)) == []

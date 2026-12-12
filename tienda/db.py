@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
     rol TEXT NOT NULL DEFAULT 'cliente' CHECK (rol IN ('cliente', 'admin')),
     nombre TEXT NOT NULL DEFAULT '',
     direccion TEXT NOT NULL DEFAULT '',
+    -- Sube en cada logout: invalida las cookies de sesión viejas.
+    ver_sesion INTEGER NOT NULL DEFAULT 0,
     creado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -110,6 +112,10 @@ def close_db(_e=None):
 def init_db():
     conexion = get_db()
     conexion.executescript(ESQUEMA)
+    # Bases creadas antes de agregar ver_sesion: se agrega la columna.
+    columnas = {fila["name"] for fila in conexion.execute("PRAGMA table_info(usuarios)")}
+    if "ver_sesion" not in columnas:
+        conexion.execute("ALTER TABLE usuarios ADD COLUMN ver_sesion INTEGER NOT NULL DEFAULT 0")
     if conexion.execute("SELECT COUNT(*) FROM productos").fetchone()[0] == 0:
         conexion.executemany(
             "INSERT INTO productos (nombre, descripcion, precio_centavos, stock) VALUES (?, ?, ?, ?)",

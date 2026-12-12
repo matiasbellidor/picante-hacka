@@ -4,6 +4,8 @@
 - La orden pasa a "pagada" SOLO cuando llega un aviso de la pasarela con firma
   válida y el monto coincide. La página de "gracias" no cambia nada.
 - Cada cliente ve solo sus pedidos: WHERE id = ? AND usuario_id = ?.
+- Un pedido sin pagar retiene stock solo 15 minutos: después se cancela solo,
+  devuelve el stock y libera el cupón. Cada cliente tiene a lo sumo 1 pedido pendiente.
 """
 
 import hashlib
@@ -19,9 +21,48 @@ from .seguridad import login_requerido, usuario_actual
 bp = Blueprint("pedidos", __name__, url_prefix="/pedidos")
 
 
+def _cancelar(db, pedido_id):
+    """Cancela un pedido pendiente: devuelve el stock y libera el cupón.
+
+    Se llama dentro de una transacción. Solo actúa si el pedido sigue pendiente,
+    así un pedido pagado nunca se cancela (ni se devuelve su stock dos veces).
+    """
+    cambio = db.execute(
+        "UPDATE pedidos SET estado = 'cancelada' WHERE id = ? AND estado = 'pendiente'", (pedido_id,)
+    )
+    if cambio.rowcount != 1:
+        return False
+    for item in db.execute(
+        "SELECT producto_id, cantidad FROM pedido_items WHERE pedido_id = ?", (pedido_id,)
+    ).fetchall():
+        db.execute("UPDATE productos SET stock = stock + ? WHERE id = ?", (item["cantidad"], item["producto_id"]))
+    db.execute("DELETE FROM cupon_usos WHERE pedido_id = ?", (pedido_id,))
+    return True
+
+
+def liberar_vencidos():
+    """Cancela los pedidos pendientes con más de PEDIDO_VENCE_MINUTOS (de cualquier cliente)."""
+    db = get_db()
+    limite = f"-{int(current_app.config['PEDIDO_VENCE_MINUTOS'])} minutes"
+    vencidos = db.execute(
+        "SELECT id FROM pedidos WHERE estado = 'pendiente' AND creado <= datetime('now', ?)", (limite,)
+    ).fetchall()
+    if not vencidos:
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        for pedido in vencidos:
+            _cancelar(db, pedido["id"])
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
 @bp.route("/")
 @login_requerido
 def mis_pedidos():
+    liberar_vencidos()
     pedidos = get_db().execute(
         "SELECT id, estado, total, creado FROM pedidos WHERE usuario_id = ? ORDER BY id DESC",
         (usuario_actual()["id"],),
@@ -54,6 +95,21 @@ def detalle(pedido_id):
 def checkout():
     usuario = usuario_actual()
     db = get_db()
+    liberar_vencidos()
+
+    if not usuario["direccion"]:
+        flash("Completá tu dirección de envío en el perfil.")
+        return redirect(url_for("perfil.ver"))
+
+    # Un solo pedido pendiente por cliente: evita retener stock con muchos pedidos sin pagar.
+    pendiente = db.execute(
+        "SELECT id FROM pedidos WHERE usuario_id = ? AND estado = 'pendiente' ORDER BY id DESC LIMIT 1",
+        (usuario["id"],),
+    ).fetchone()
+    if pendiente is not None:
+        flash("Ya tenés un pedido sin pagar: pagalo o cancelalo antes de hacer otro.")
+        return redirect(url_for("pedidos.pagar", pedido_id=pendiente["id"]))
+
     items = items_del_carrito(usuario["id"])
     if not items:
         flash("El carrito está vacío.")
@@ -67,6 +123,11 @@ def checkout():
 
     try:
         db.execute("BEGIN IMMEDIATE")
+        # Se repite adentro de la transacción: dos checkouts a la vez no crean dos pendientes.
+        if db.execute(
+            "SELECT 1 FROM pedidos WHERE usuario_id = ? AND estado = 'pendiente'", (usuario["id"],)
+        ).fetchone():
+            raise ValueError("Ya tenés un pedido sin pagar.")
         # Descontar stock solo si alcanza (evita vender de más con pedidos simultáneos).
         for item in items:
             cambio = db.execute(
@@ -106,10 +167,28 @@ def checkout():
 @bp.route("/<int:pedido_id>/pagar")
 @login_requerido
 def pagar(pedido_id):
+    liberar_vencidos()
     pedido = pedido_propio(pedido_id)
     if pedido["estado"] != "pendiente":
         return redirect(url_for("pedidos.detalle", pedido_id=pedido_id))
     return render_template("pedidos/pagar.html", pedido=pedido, simulado=current_app.config["PAGO_SIMULADO"])
+
+
+@bp.route("/<int:pedido_id>/cancelar", methods=["POST"])
+@login_requerido
+def cancelar(pedido_id):
+    """El cliente cancela SU pedido pendiente (devuelve stock y cupón)."""
+    pedido_propio(pedido_id)
+    db = get_db()
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        cancelado = _cancelar(db, pedido_id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    flash("Pedido cancelado." if cancelado else "Ese pedido ya no se puede cancelar.")
+    return redirect(url_for("pedidos.detalle", pedido_id=pedido_id))
 
 
 # --- Pasarela -----------------------------------------------------------------

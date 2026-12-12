@@ -42,7 +42,7 @@ control_socket_disable = True
 # Headers X-Forwarded-*: gunicorn solo les cree a estas IPs (por defecto, localhost).
 # NO poner "*": cualquiera podría falsear su IP o el esquema https.
 # La IP real del cliente detrás del proxy de la plataforma se resuelve en la app con
-# ProxyFix (ver DEPLOY.md), no acá.
+# ProxyFix (variable PROXIES, ver README.md), no acá.
 forwarded_allow_ips = "127.0.0.1,::1"
 
 # Logs a la salida estándar (la plataforma los muestra en su panel).

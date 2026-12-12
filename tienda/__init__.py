@@ -29,9 +29,24 @@ def create_app():
         CARPETA_SUBIDAS=os.path.join(app.root_path, "static", "subidas"),
         # Secreto compartido con la pasarela para firmar los avisos de pago.
         PAGO_SECRETO=os.environ.get("PAGO_SECRETO") or secrets.token_hex(32),
-        # Pasarela simulada: solo hasta tener la pasarela real definida.
-        PAGO_SIMULADO=os.environ.get("PAGO_SIMULADO", "1") == "1",
+        # Pasarela simulada (sandbox): APAGADA salvo que se pida con PAGO_SIMULADO=1.
+        # Prendida, cualquier cliente puede marcar sus pedidos como pagados sin pagar.
+        PAGO_SIMULADO=os.environ.get("PAGO_SIMULADO", "0") == "1",
+        # Minutos que un pedido puede quedar sin pagar antes de cancelarse y devolver el stock.
+        PEDIDO_VENCE_MINUTOS=15,
     )
+
+    # Detrás del proxy de la plataforma, la IP real del cliente y el https vienen en
+    # X-Forwarded-For / X-Forwarded-Proto. Solo se les cree si PROXIES dice cuántos
+    # proxies hay adelante (por defecto 0: no se les cree, cualquiera los puede falsear).
+    try:
+        proxies = int(os.environ.get("PROXIES", "0"))
+    except ValueError:
+        proxies = 0
+    if proxies > 0:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
 
     from . import db, registro, seguridad
 
@@ -56,6 +71,21 @@ def create_app():
     @app.errorhandler(403)
     def prohibido(_e):
         return render_template("error.html", titulo="Sin permiso", mensaje="No podés ver esta página."), 403
+
+    @app.errorhandler(405)
+    def metodo_no_permitido(e):
+        # Se conserva el header Allow que exige el estándar HTTP para el 405.
+        permitidos = {"Allow": ", ".join(e.valid_methods)} if getattr(e, "valid_methods", None) else {}
+        return (
+            render_template("error.html", titulo="No permitido", mensaje="Esa acción no está permitida."),
+            405,
+            permitidos,
+        )
+
+    # Ids gigantes (/productos/99999999999999999999) no entran en SQLite: es un 404, no un 500.
+    @app.errorhandler(OverflowError)
+    def id_gigante(_e):
+        return no_encontrado(_e)
 
     @app.errorhandler(413)
     def muy_grande(_e):

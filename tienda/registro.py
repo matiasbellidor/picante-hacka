@@ -32,6 +32,11 @@ from .reglas_vigia import CATALOGO, Comportamiento, analizar_peticion, analizar_
 # Rutas que ningún usuario normal pide. No existen: responden el mismo 404 que cualquier otra.
 RUTAS_TRAMPA = {"/.env", "/.git/config", "/backup.sql", "/admin-viejo", "/wp-login.php"}
 PUNTOS_TRAMPA = 6
+PUNTOS_ERROR_SERVIDOR = 2
+
+# Páginas públicas con id en la ruta: recorrer varios productos es navegar el catálogo,
+# no un IDOR (no hay datos de otro usuario). La regla de IDOR no se aplica acá.
+PUBLICAS_CON_ID = {"catalogo.detalle", "static"}
 
 # Campos cuyo valor nunca se guarda (se reemplaza por ***).
 CAMPO_SENSIBLE = re.compile(r"clave|pass|csrf|tarjeta|card|token|secret|cvv|cvc", re.I)
@@ -117,9 +122,14 @@ def _etiquetas(respuesta, estado):
     with estado["lock"]:
         hallazgos += estado["comportamiento"].analizar(request.remote_addr or "?", request.method, request.path, codigo)
 
+    if request.endpoint in PUBLICAS_CON_ID:
+        hallazgos = [h for h in hallazgos if h["tipo"] != "idor"]
+
     etiquetas = [{"tipo": h["tipo"], "puntos": h["puntos"]} for h in hallazgos]
     if _es_trampa(request.path):
         etiquetas.append({"tipo": "trampa", "puntos": PUNTOS_TRAMPA})
+    if respuesta.status_code >= 500:
+        etiquetas.append({"tipo": "error_servidor", "puntos": PUNTOS_ERROR_SERVIDOR})
     return etiquetas
 
 

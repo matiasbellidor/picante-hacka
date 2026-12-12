@@ -19,7 +19,7 @@ import secrets
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 
 from .db import get_db
-from .seguridad import admin_requerido
+from .seguridad import admin_requerido, texto_limpio
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -61,10 +61,12 @@ def _precio_a_centavos(texto):
 
 def _leer_formulario(formulario):
     """Valida los campos de texto. Devuelve un dict listo para la base o lanza DatoInvalido."""
-    nombre = formulario.get("nombre", "").strip()
-    descripcion = formulario.get("descripcion", "").strip()
+    nombre = texto_limpio(formulario.get("nombre"))
+    descripcion = texto_limpio(formulario.get("descripcion"), multilinea=True)
     stock_texto = formulario.get("stock", "").strip()
 
+    if nombre is None or descripcion is None:
+        raise DatoInvalido("El nombre o la descripción tienen caracteres no permitidos.")
     if not 1 <= len(nombre) <= NOMBRE_MAX:
         raise DatoInvalido(f"El nombre debe tener entre 1 y {NOMBRE_MAX} caracteres.")
     if len(descripcion) > DESCRIPCION_MAX:

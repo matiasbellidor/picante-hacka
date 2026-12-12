@@ -49,7 +49,9 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE", str(tmp_path / "prueba.db"))
     monkeypatch.setenv("SECRET_KEY", "clave-secreta-solo-para-pruebas-0123456789")
     monkeypatch.setenv("PAGO_SECRETO", "secreto-pasarela-solo-para-pruebas-987654")
-    monkeypatch.delenv("PAGO_SIMULADO", raising=False)
+    # Las pruebas usan la pasarela simulada (en producción está apagada por defecto).
+    monkeypatch.setenv("PAGO_SIMULADO", "1")
+    monkeypatch.delenv("PROXIES", raising=False)
     monkeypatch.delenv("COOKIE_SEGURA", raising=False)
 
     from tienda import create_app, seguridad

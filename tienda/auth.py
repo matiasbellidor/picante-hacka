@@ -3,17 +3,36 @@
 import re
 from urllib.parse import urlsplit
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db
-from .seguridad import anotar_fallo, demasiados_intentos, iniciar_sesion, limpiar_fallos
+from .seguridad import (
+    anotar_fallo,
+    cerrar_sesion,
+    demasiados_intentos,
+    iniciar_sesion,
+    limpiar_fallos,
+    texto_limpio,
+)
 
 bp = Blueprint("auth", __name__)
 
 EMAIL_VALIDO = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
 # Hash falso para que el login tarde lo mismo exista o no el email.
 HASH_FALSO = generate_password_hash("contraseña-que-no-existe")
+
+# Límites de login (fallos en 5 minutos):
+# - misma IP y misma cuenta: 5  -> frena al que adivina claves de una cuenta;
+# - misma IP, cualquier cuenta: 20 -> frena al que prueba muchas cuentas;
+# - misma cuenta, cualquier IP: 50 -> frena ataques repartidos en muchas IPs,
+#   sin que 5 intentos de un extraño dejen afuera al dueño de la cuenta.
+LOGIN_IP_CUENTA = 5
+LOGIN_IP = 20
+LOGIN_CUENTA = 50
+VENTANA_LOGIN = 300
+# Registro: 10 intentos por IP por hora (evita crear cuentas o probar emails en masa).
+REGISTROS_POR_HORA = 10
 
 
 def _destino_seguro(destino):
@@ -37,11 +56,18 @@ def _destino_seguro(destino):
 @bp.route("/registro", methods=["GET", "POST"])
 def registro():
     if request.method == "POST":
+        clave_registro = f"registro:{request.remote_addr}"
+        if demasiados_intentos(clave_registro, maximo=REGISTROS_POR_HORA, ventana=3600):
+            abort(429)
+        anotar_fallo(clave_registro)
+
         email = request.form.get("email", "").strip().lower()
         clave = request.form.get("clave", "")
-        nombre = request.form.get("nombre", "").strip()[:80]
+        nombre = texto_limpio(request.form.get("nombre"), 80)
 
-        if not EMAIL_VALIDO.match(email):
+        if nombre is None:
+            flash("El nombre tiene caracteres no permitidos.")
+        elif not EMAIL_VALIDO.match(email):
             flash("El email no es válido.")
         elif len(clave) < 8 or len(clave) > 128:
             flash("La contraseña debe tener entre 8 y 128 caracteres.")
@@ -70,8 +96,13 @@ def login():
         clave = request.form.get("clave", "")
         clave_ip = f"ip:{request.remote_addr}"
         clave_cuenta = f"cuenta:{email}"
+        clave_ip_cuenta = f"ip-cuenta:{request.remote_addr}:{email}"
 
-        if demasiados_intentos(clave_ip, maximo=20) or demasiados_intentos(clave_cuenta):
+        if (
+            demasiados_intentos(clave_ip_cuenta, maximo=LOGIN_IP_CUENTA, ventana=VENTANA_LOGIN)
+            or demasiados_intentos(clave_ip, maximo=LOGIN_IP, ventana=VENTANA_LOGIN)
+            or demasiados_intentos(clave_cuenta, maximo=LOGIN_CUENTA, ventana=VENTANA_LOGIN)
+        ):
             abort(429)
 
         usuario = get_db().execute(
@@ -80,7 +111,7 @@ def login():
         hash_guardado = usuario["password_hash"] if usuario else HASH_FALSO
 
         if usuario and check_password_hash(hash_guardado, clave):
-            limpiar_fallos(clave_cuenta)
+            limpiar_fallos(clave_ip_cuenta)
             iniciar_sesion(usuario["id"])
             return redirect(_destino_seguro(request.args.get("siguiente")))
 
@@ -88,6 +119,7 @@ def login():
             check_password_hash(hash_guardado, clave)
         anotar_fallo(clave_ip)
         anotar_fallo(clave_cuenta)
+        anotar_fallo(clave_ip_cuenta)
         # El mismo mensaje si falla el email o la contraseña.
         flash("Email o contraseña incorrectos.")
     return render_template("auth/login.html")
@@ -95,6 +127,7 @@ def login():
 
 @bp.route("/logout", methods=["POST"])
 def logout():
-    session.clear()
+    # Además de borrar la cookie, anula cualquier copia (ver seguridad.cerrar_sesion).
+    cerrar_sesion()
     flash("Sesión cerrada.")
     return redirect(url_for("catalogo.inicio"))

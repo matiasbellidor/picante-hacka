@@ -11,4 +11,8 @@
 {% else %}
 <p>Pasarela real: pendiente de integrar.</p>
 {% endif %}
+<p>Si no se paga en {{ config['PEDIDO_VENCE_MINUTOS'] }} minutos, el pedido se cancela solo.</p>
+<form method="post" action="{{ url_for('pedidos.cancelar', pedido_id=pedido['id']) }}">
+  {{ csrf_input() }}<button>Cancelar pedido</button>
+</form>
 {% endblock %}
