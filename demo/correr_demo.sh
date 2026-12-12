@@ -8,16 +8,16 @@
 #
 # Uso:  bash demo/correr_demo.sh
 # Variables opcionales:
-#   VENV      venv con flask y gunicorn (por defecto el de la demo)
+#   VENV      venv con flask y gunicorn (por defecto .venv del repo)
 #   DEMO_TMP  carpeta para los archivos temporales (por defecto una nueva con mktemp)
 set -euo pipefail
 
-VENV="${VENV:-/tmp/claude-1000/s/898405539349/scratchpad/venv-tienda/.venv}"
 COMMIT_VIEJO="9c4fb63"
 PUERTO_VIEJO=18901
 PUERTO_NUEVO=18902
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VENV="${VENV:-$REPO/.venv}"
 TMP="${DEMO_TMP:-$(mktemp -d)}"
 mkdir -p "$TMP"
 TMP="$(mktemp -d "$TMP/demo-XXXXXX")"   # carpeta propia: se borra entera al final
