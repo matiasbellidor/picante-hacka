@@ -11,7 +11,7 @@
 #   DATABASE_REAL          base de la tienda real (por defecto instance/tienda.db)
 #   SECRET_KEY             clave de la tienda real (por defecto una al azar)
 #   PORTERO_MEMORIA        archivo de marcas (por defecto portero/marcadas.db; vacío = solo RAM)
-#   PORTERO_MODO           sombra (por defecto: anota pero NO desvía) o activo (desvía a la copia)
+#   PORTERO_MODO           activo (por defecto acá: desvía a la copia) o sombra (anota pero NO desvía)
 
 set -euo pipefail
 
@@ -86,7 +86,7 @@ echo "  portero  http://$HOST:$PUERTO_PORTERO   <- entrar por acá"
 echo "  real     http://$HOST:$PUERTO_REAL"
 echo "  copia    http://$HOST:$PUERTO_COPIA"
 echo "  lista blanca: ${PORTERO_LISTA_BLANCA:-(vacía)}"
-echo "  modo: ${PORTERO_MODO:-sombra}   (sombra = solo anota; PORTERO_MODO=activo para desviar)"
+echo "  modo: ${PORTERO_MODO:-activo}   (activo = desvía a la copia; PORTERO_MODO=sombra para solo anotar)"
 echo "Decisiones: $CARPETA/decisiones.jsonl   Ataques en la copia: $CARPETA/copia.jsonl"
 echo "Ctrl+C para apagar todo."
 
