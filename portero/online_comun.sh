@@ -12,7 +12,7 @@ RAMA="${RAMA:-main}"                           # rama (o commit) a publicar
 DIR_PROD="${DIR_PROD:-$HOME/tienda-online}"    # producción actual: base, secretos, registro
 DIR_NUEVO="${DIR_NUEVO:-$HOME/tienda-portero}" # código nuevo, base de la copia, logs, PIDs
 # Python con flask y gunicorn (el mismo que usa producción hoy).
-PY="${PY:-/tmp/claude-1000/s/898405539349/scratchpad/venv-tienda/.venv/bin/python}"
+PY="${PY:-$REPO/.venv/bin/python}"
 
 # Archivos de producción (se usan tal cual, no se copian).
 BASE_PROD="${BASE_PROD:-$DIR_PROD/tienda.db}"

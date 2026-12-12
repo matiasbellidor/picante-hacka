@@ -6,3 +6,5 @@ instance/
 .pytest_cache/
 portero/*.jsonl
 INFORME_ATAQUES*
+.claude/
+portero/*.db

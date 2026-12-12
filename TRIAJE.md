@@ -26,13 +26,13 @@ flask --app tienda ataques --archivo ~/tienda-online/registro.jsonl --resumen
 flask --app tienda ataques --archivo ~/tienda-online/registro.jsonl --resumen --desde 14:00
 
 # Todo lo que hizo una IP (sale del resumen)
-flask --app tienda ataques --archivo ~/tienda-online/registro.jsonl --ip 181.45.201.96
+flask --app tienda ataques --archivo ~/tienda-online/registro.jsonl --ip 203.0.113.45
 
 # Guardar el resumen como evidencia para la demo
 flask --app tienda ataques --archivo ~/tienda-online/registro.jsonl --resumen --desde 14:00 > evidencia-ataque.txt
 ```
 
-- Si una IP sale con `*` (ej. `181.45.201.96*`): la tienda la vio como `127.0.0.1` porque está detrás del túnel,
+- Si una IP sale con `*` (ej. `203.0.113.45*`): la tienda la vio como `127.0.0.1` porque está detrás del túnel,
   y la IP real se sacó del header X-Forwarded-For.
 - **Los errores 500 del resumen son lo primero que hay que mirar**: ahí la tienda se rompió.
 

@@ -164,7 +164,7 @@ def codigo(texto, largo=60):
 
 
 def enmascarar(ip):
-    """161.35.250.136 -> 161.35.x.x ; 2001:db8::1 -> 2001:db8:x:x. Lo que no es IP -> '?'."""
+    """198.51.100.136 -> 198.51.x.x ; 2001:db8::1 -> 2001:db8:x:x. Lo que no es IP -> '?'."""
     marca = "*" if str(ip).endswith("*") else ""
     try:
         direccion = ipaddress.ip_address(str(ip).rstrip("*"))

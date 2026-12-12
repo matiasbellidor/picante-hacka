@@ -55,8 +55,8 @@ def _columnas(fila):
 
 
 def test_enmascarar_ip():
-    assert informe.enmascarar("161.35.250.136") == "161.35.x.x"
-    assert informe.enmascarar("161.35.250.136*") == "161.35.x.x*"
+    assert informe.enmascarar("198.51.100.136") == "198.51.x.x"
+    assert informe.enmascarar("198.51.100.136*") == "198.51.x.x*"
     assert informe.enmascarar("2001:db8::1") == "2001:db8:x:x"
     assert informe.enmascarar("<script>") == "?"
     assert informe.enmascarar(None) == "?"
