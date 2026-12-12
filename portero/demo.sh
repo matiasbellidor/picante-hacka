@@ -99,7 +99,9 @@ PIDS+=($!)
 DATABASE="$TMP/real.db" SECRET_KEY="$(azar)" REGISTRO_ARCHIVO="$TMP/real.jsonl" PROXIES=1 \
     "${GUNICORN[@]}" --bind "$HOST:$P_REAL" "tienda:create_app()" >"$TMP/real.log" 2>&1 &
 PIDS+=($!)
-PORTERO_REAL="http://$HOST:$P_REAL" PORTERO_COPIA="http://$HOST:$P_COPIA" PORTERO_DECISIONES="$DECISIONES" \
+# La demo muestra el desvío de verdad: modo ACTIVO explícito (por defecto el portero queda en sombra).
+PORTERO_MODO=activo PORTERO_REAL="http://$HOST:$P_REAL" PORTERO_COPIA="http://$HOST:$P_COPIA" \
+PORTERO_DECISIONES="$DECISIONES" \
     "${GUNICORN[@]}" --threads 16 --bind "$HOST:$P_PORTERO" "portero.portero:crear_app()" >"$TMP/portero.log" 2>&1 &
 PIDS+=($!)
 

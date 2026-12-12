@@ -26,6 +26,12 @@ from portero.portero import Portero
 NAVEGADOR = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
 
 
+@pytest.fixture(autouse=True)
+def modo_activo(monkeypatch):
+    """Estas pruebas son del desvío de verdad: modo activo (el modo sombra está en test_portero_sombra.py)."""
+    monkeypatch.setenv("PORTERO_MODO", "activo")
+
+
 # --- Memoria ------------------------------------------------------------------------
 
 def test_sin_archivo_funciona_como_un_set():

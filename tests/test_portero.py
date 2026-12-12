@@ -23,6 +23,12 @@ from portero.portero import LIMITE_CUERPO, Portero
 from portero.reglas import COPIA, REAL, decidir, etiquetar, leer_lista_blanca
 
 TOKEN_CSRF = re.compile(r'name="csrf" value="([^"]+)"')
+
+
+@pytest.fixture(autouse=True)
+def modo_activo(monkeypatch):
+    """Estas pruebas son del desvío de verdad: modo activo (el modo sombra está en test_portero_sombra.py)."""
+    monkeypatch.setenv("PORTERO_MODO", "activo")
 NAVEGADOR = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
 
 # Datos de un cliente normal, a propósito con cosas que "parecen" raras.
@@ -302,7 +308,8 @@ def test_ataque_va_a_la_copia_y_la_ip_queda_marcada(portero, tiendas, ruta, quer
     assert tiendas["copia"].veces == 1 and tiendas["real"].veces == 0
 
     # Después navega "normal" y hasta se registra: sigue todo en la copia.
-    c.environ_base["HTTP_USER_AGENT"] = NAVEGADOR
+    # (Con el mismo User-Agent: la marca es IP + navegador; otro navegador de la misma IP
+    # es otra persona, ver test_portero_sombra.py.)
     assert c.get("/").status_code == 200
     r = post(c, "/registro", {"email": "atacante@malo.test", "clave": "clave-larga-123", "nombre": "x"},
              pagina="/registro")

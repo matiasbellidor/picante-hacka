@@ -10,7 +10,8 @@
 #   PORTERO_LISTA_BLANCA   IPs que nunca se desvían, ej. "127.0.0.1,10.0.0.5"
 #   DATABASE_REAL          base de la tienda real (por defecto instance/tienda.db)
 #   SECRET_KEY             clave de la tienda real (por defecto una al azar)
-#   PORTERO_MEMORIA        archivo de IPs marcadas (por defecto portero/marcadas.db; vacío = solo RAM)
+#   PORTERO_MEMORIA        archivo de marcas (por defecto portero/marcadas.db; vacío = solo RAM)
+#   PORTERO_MODO           sombra (por defecto: anota pero NO desvía) o activo (desvía a la copia)
 
 set -euo pipefail
 
@@ -67,6 +68,7 @@ PIDS+=($!)
 PORTERO_REAL="http://$HOST:$PUERTO_REAL" \
 PORTERO_COPIA="http://$HOST:$PUERTO_COPIA" \
 PORTERO_MEMORIA="${PORTERO_MEMORIA-$CARPETA/marcadas.db}" \
+PORTERO_MODO="${PORTERO_MODO:-sombra}" \
     "${GUNICORN[@]}" --threads 16 --bind "$HOST:$PUERTO_PORTERO" "portero.portero:crear_app()" &
 PIDS+=($!)
 
@@ -75,6 +77,7 @@ echo "  portero  http://$HOST:$PUERTO_PORTERO   <- entrar por acá"
 echo "  real     http://$HOST:$PUERTO_REAL"
 echo "  copia    http://$HOST:$PUERTO_COPIA"
 echo "  lista blanca: ${PORTERO_LISTA_BLANCA:-(vacía)}"
+echo "  modo: ${PORTERO_MODO:-sombra}   (sombra = solo anota; PORTERO_MODO=activo para desviar)"
 echo "Decisiones: $CARPETA/decisiones.jsonl   Ataques en la copia: $CARPETA/copia.jsonl"
 echo "Ctrl+C para apagar todo."
 
