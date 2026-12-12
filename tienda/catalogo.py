@@ -9,6 +9,24 @@ from .seguridad import usuario_actual
 
 bp = Blueprint("catalogo", __name__)
 
+# Búsqueda sin distinguir acentos: "cafe" tiene que encontrar "Café".
+# SQLite no tiene una función para esto, así que se arma a mano con REPLACE
+# encadenados (solo las letras del español) y se aplica igual a la columna y
+# al texto buscado, antes del LIKE.
+_PARES_ACENTOS = str.maketrans("áéíóúÁÉÍÓÚñÑüÜ", "aeiouAEIOUnNuU")
+
+
+def _sin_acentos(texto):
+    return texto.translate(_PARES_ACENTOS)
+
+
+def _columna_sin_acentos(columna):
+    """SQL: la columna con los acentos del español reemplazados por su letra simple."""
+    expresion = columna
+    for conacento, sinacento in _PARES_ACENTOS.items():
+        expresion = f"REPLACE({expresion}, '{chr(conacento)}', '{chr(sinacento)}')"
+    return expresion
+
 # Imagen real por producto (función 2/3: cargar los 10 productos con imagen).
 # Solo se asigna si el producto todavía tiene el placeholder genérico, así no
 # pisa imágenes que un admin ya haya subido desde el panel.
@@ -80,9 +98,14 @@ def inicio():
     condiciones = ["activo = 1"]
     parametros = []
     if busqueda:
-        # Se escapan % y _ para que se busquen como texto común.
-        patron = "%" + busqueda.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        condiciones.append("(nombre LIKE ? ESCAPE '\\' OR descripcion LIKE ? ESCAPE '\\')")
+        # Se escapan % y _ para que se busquen como texto común, y se le sacan los
+        # acentos a lo buscado para que coincida igual con o sin tilde.
+        sin_acentos = _sin_acentos(busqueda)
+        patron = "%" + sin_acentos.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        condiciones.append(
+            f"({_columna_sin_acentos('nombre')} LIKE ? ESCAPE '\\' "
+            f"OR {_columna_sin_acentos('descripcion')} LIKE ? ESCAPE '\\')"
+        )
         parametros += [patron, patron]
     if minimo is not None:
         condiciones.append("precio_centavos >= ?")
