@@ -9,12 +9,30 @@ Seguridad:
 - El UPDATE usa siempre el id del usuario de la sesión, nunca uno del formulario.
 - texto_limpio rechaza caracteres de control e invisibles; además hay largos
   máximos y la dirección es obligatoria.
+
+También desde el perfil:
+- Cambiar la contraseña: pide la actual, exige el mínimo de largo y cierra las
+  demás sesiones (una cookie robada deja de servir).
+- "Cerrar todas mis sesiones": anula todas las cookies de la cuenta, incluidas
+  las copiadas, en cualquier navegador.
 """
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db
-from .seguridad import login_requerido, texto_limpio, usuario_actual
+from .seguridad import (
+    CLAVE_MIN,
+    anotar_fallo,
+    cerrar_sesion,
+    demasiados_intentos,
+    error_clave,
+    iniciar_sesion,
+    limpiar_fallos,
+    login_requerido,
+    texto_limpio,
+    usuario_actual,
+)
 
 bp = Blueprint("perfil", __name__, url_prefix="/perfil")
 
@@ -22,6 +40,9 @@ NOMBRE_MAX = 80
 DIRECCION_MIN = 5
 DIRECCION_MAX = 200
 NO_PERMITIDOS = "Tiene caracteres no permitidos."
+# Intentos de cambio de contraseña con la actual mal: 5 cada 5 minutos por cuenta.
+CAMBIO_CLAVE_INTENTOS = 5
+CAMBIO_CLAVE_VENTANA = 300
 
 
 def validar(nombre, direccion):
@@ -82,4 +103,47 @@ def ver():
         ultimos=ultimos,
         nombre_max=NOMBRE_MAX,
         direccion_max=DIRECCION_MAX,
+        clave_min=CLAVE_MIN,
     ), (400 if errores else 200)
+
+
+@bp.route("/clave", methods=["POST"])
+@login_requerido
+def cambiar_clave():
+    usuario = usuario_actual()
+    contador = f"cambio-clave:{usuario['id']}"
+    if demasiados_intentos(contador, maximo=CAMBIO_CLAVE_INTENTOS, ventana=CAMBIO_CLAVE_VENTANA):
+        abort(429)
+
+    actual = request.form.get("clave_actual", "")
+    nueva = request.form.get("clave_nueva", "")
+    db = get_db()
+    fila = db.execute("SELECT password_hash FROM usuarios WHERE id = ?", (usuario["id"],)).fetchone()
+
+    if not check_password_hash(fila["password_hash"], actual):
+        anotar_fallo(contador)
+        flash("La contraseña actual no es correcta.")
+    elif error_clave(nueva):
+        flash(error_clave(nueva))
+    else:
+        limpiar_fallos(contador)
+        # Contraseña nueva y ver_sesion + 1: las demás sesiones abiertas se cierran.
+        db.execute(
+            "UPDATE usuarios SET password_hash = ?, ver_sesion = ver_sesion + 1 WHERE id = ?",
+            (generate_password_hash(nueva), usuario["id"]),
+        )
+        db.commit()
+        # Este navegador sigue adentro con una sesión nueva.
+        iniciar_sesion(usuario["id"])
+        flash("Contraseña cambiada. Cerramos tu sesión en los demás dispositivos.")
+    return redirect(url_for("perfil.ver"))
+
+
+@bp.route("/cerrar-sesiones", methods=["POST"])
+@login_requerido
+def cerrar_sesiones():
+    # Sube ver_sesion: todas las cookies de esta cuenta (esta, otros navegadores y
+    # cualquier copia robada) dejan de servir al mismo tiempo.
+    cerrar_sesion()
+    flash("Cerramos todas tus sesiones, también en otros dispositivos. Volvé a entrar.")
+    return redirect(url_for("auth.login"))

@@ -8,13 +8,29 @@ import unicodedata
 from collections import defaultdict, deque
 from functools import wraps
 
-from flask import abort, current_app, g, redirect, request, session, url_for
+from flask import abort, current_app, flash, g, redirect, request, session, url_for
 from markupsafe import Markup, escape
 
 from .db import get_db
 
 # Rutas que reciben POST desde afuera (la pasarela) y se validan con firma, no con CSRF.
 RUTAS_SIN_CSRF = {"pedidos.webhook_pago"}
+
+# Minutos sin actividad hasta que la sesión vence. El admin puede cambiar precios,
+# stock y pedidos: su sesión dura mucho menos que la de un cliente.
+INACTIVIDAD_ADMIN = 30 * 60
+INACTIVIDAD_CLIENTE = 8 * 60 * 60
+
+# Contraseñas: mínimo 10 caracteres (las cortas se adivinan rápido), máximo 128.
+CLAVE_MIN = 10
+CLAVE_MAX = 128
+
+
+def error_clave(clave):
+    """Mensaje de error si la contraseña no sirve; None si está bien."""
+    if len(clave) < CLAVE_MIN or len(clave) > CLAVE_MAX:
+        return f"La contraseña debe tener entre {CLAVE_MIN} y {CLAVE_MAX} caracteres."
+    return None
 
 
 def usuario_actual():
@@ -29,7 +45,22 @@ def usuario_actual():
             if g.usuario is None or g.usuario["ver_sesion"] != session.get("ver_sesion"):
                 g.usuario = None
                 session.clear()
+            elif _vencio_por_inactividad(g.usuario):
+                g.usuario = None
+                session.clear()
+                flash("Tu sesión se cerró por inactividad. Volvé a entrar.")
+            else:
+                session["actividad"] = int(time.time())
     return g.usuario
+
+
+def _vencio_por_inactividad(usuario):
+    """True si pasó más tiempo del permitido desde el último pedido de esta sesión."""
+    ultima = session.get("actividad")
+    if usuario["rol"] == "admin":
+        # Una sesión de admin sin marca de actividad (cookie vieja) se da por vencida.
+        return ultima is None or time.time() - ultima > INACTIVIDAD_ADMIN
+    return ultima is not None and time.time() - ultima > INACTIVIDAD_CLIENTE
 
 
 def login_requerido(vista):
@@ -65,10 +96,15 @@ def iniciar_sesion(usuario_id):
     fila = get_db().execute("SELECT ver_sesion FROM usuarios WHERE id = ?", (usuario_id,)).fetchone()
     session["ver_sesion"] = fila["ver_sesion"] if fila else None
     session["csrf"] = secrets.token_urlsafe(32)
+    session["actividad"] = int(time.time())
 
 
 def cerrar_sesion():
-    """Cierra la sesión en este navegador y anula cualquier copia de la cookie."""
+    """Cierra la sesión en este navegador y anula cualquier copia de la cookie.
+
+    Sube ver_sesion del usuario: TODAS sus sesiones abiertas (otros navegadores,
+    cookies robadas o copiadas) dejan de servir. Lo usan el logout y el botón
+    "Cerrar todas mis sesiones" del perfil."""
     uid = session.get("usuario_id")
     if uid is not None:
         db = get_db()
