@@ -28,3 +28,4 @@ th,td{padding:.5rem;border-bottom:1px solid #ddd;text-align:left}
 .error-campo{display:block;color:#b3261e;font-size:.9rem;margin-top:.2rem}
 .boton-guardar{background:#2e7d32}
 .direccion-actual{background:#fff;padding:.6rem 1rem;border-radius:6px}
+footer{max-width:960px;margin:2rem auto 1rem;padding:0 1rem;color:#666;font-size:.8rem;text-align:center}

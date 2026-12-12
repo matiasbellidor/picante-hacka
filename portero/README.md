@@ -38,6 +38,17 @@ Visitante → PORTERO :9000 ─┬─ normal   → tienda REAL  :9001 (base real
    con firma inválida, `X-Forwarded-For` puesto por el cliente, herramientas que no son
    navegador (curl, python-requests...) pidiendo `/admin`, `pagar-simulado` o el webhook.
    Solo se anota `"sospecha": "sospechoso (N puntos)"`; **nunca desvía**. Ver `politica.py`.
+7. **Enumeración (la única señal de puntaje que marca).** Por IP + navegador, en una ventana
+   deslizante de 60 s: si pide **8 ids distintos** de `/pedidos/<n>` o rutas `/admin/...`, o junta
+   **15 respuestas 404**, suma puntos fuertes (`enumeracion_ids` / `muchos_404`, 8 puntos) y:
+   en `activo` se **marca** como atacante (`"marcado": "enumeracion"`; lo siguiente va a la copia);
+   en `sombra` **solo se anota** (`"marcaria": "enumeracion"`). La lista blanca nunca se marca.
+   Un cliente que mira sus pedidos y el catálogo no llega (`/productos/<n>` no cuenta, ni los 404
+   que pide el navegador solo: `/favicon.ico`, `/apple-touch-icon*.png`, `/.well-known/...`).
+   El admin de la tienda, que sí recorre `/admin/...`, conviene que esté en la lista blanca.
+   Memoria acotada: solo recuerda a quien pidió un id o recibió un 404, como mucho 10.000
+   visitantes (se olvidan los más viejos), y los que no aparecen en 60 s se borran solos.
+   Ver `enumeracion.py`.
 
 Para no desviar a un cliente por error:
 - Las contraseñas y el CSRF **no se analizan** (una clave como `Hola'#2026` no desvía).
@@ -54,6 +65,7 @@ Para no desviar a un cliente por error:
 | `datos_falsos.py` | Siembra la copia con clientes, pedidos de hoy y reseñas inventados pero creíbles (emails en `example.com/.net/.org`), y copia los productos de la real |
 | `canarios.py` | Canarios y cebos: lista, `buscar <archivo>`, `es_canario(texto)` y los envoltorios de copia (`/.env` falso, anota `canario_leido`) y real (anota `canario_robado`) |
 | `politica.py` | Modo sombra/activo, marcas por IP + navegador y puntaje de sospecha |
+| `enumeracion.py` | Detector de enumeración: muchos ids distintos o muchos 404 en 60 s (marca en modo activo) |
 | `generar_pruebas.py` | Convierte los ataques grabados en `tests/test_desde_ataques.py` |
 | `informe.py` | Arma `INFORME_ATAQUES.md`: una fila por ataque (OWASP, prueba, resultado, qué lo frena) |
 | `levantar.sh` | Levanta real, copia y portero en `127.0.0.1` |
@@ -93,7 +105,12 @@ Variables útiles:
 | `PORTERO_LECTURA` | Segundos máximos de espera a que el visitante mande más datos (por defecto 10) |
 | `PORTERO_MODO` | `sombra` (por defecto: anota, no desvía) o `activo` (desvía a la copia). `levantar.sh` y `demo.sh` usan `activo` |
 | `PORTERO_MARCA_MINUTOS` | Minutos que dura la marca de IP + navegador (por defecto 30) |
-| `PORTERO_MARCA_MINUTOS` | Minutos que dura la marca de IP + navegador (por defecto 30) |
+| `PORTERO_ENUM_IDS` | Ids distintos de `/pedidos/<n>` o `/admin/...` en la ventana para marcar (por defecto 8) |
+| `PORTERO_ENUM_404` | Respuestas 404 en la ventana para marcar (por defecto 15) |
+| `PORTERO_ENUM_SEGUNDOS` | Largo de la ventana deslizante del detector de enumeración (por defecto 60) |
+| `PORTERO_ENUM_MAX_VISITANTES` | Visitantes que recuerda el detector como máximo (por defecto 10.000) |
+
+Un valor raro o menor o igual a 0 en las `PORTERO_ENUM_*` vuelve al de por defecto (y se avisa).
 
 ## Demo (salida real)
 
@@ -168,6 +185,11 @@ hashes, datos de otro usuario) y que el texto del ataque no vuelve sin escapar.
 - copia caída → error genérico 502, y la real no recibe nada;
 - el reenvío conserva método, ruta, query, cuerpo, headers y varias cookies.
 
+`tests/test_portero_enumeracion.py`: recorrer 8 pedidos o rutas `/admin`, o 15 404, marca en
+activo y solo se anota en sombra; la ventana es deslizante; la lista blanca no se marca; un cliente
+que compra 3 veces, mira sus pedidos y el catálogo nunca llega; muchas claves distintas no hacen
+crecer la memoria; el pie de la tienda trae el aviso legal.
+
 `tests/test_portero_seguridad.py` (fallas del propio portero): headers de esquema/IP falsos,
 `SCRIPT_NAME` que escondía la ruta trampa, URL absoluta y métodos raros (no es proxy abierto),
 redirects que filtraban el puerto interno o un Host falso, cuerpo cortado o lento y slowloris.
@@ -189,6 +211,19 @@ python -m portero.canarios buscar instance/registro.jsonl  # 0 = limpio, 3 = ALE
   email canario o con la clave del `.env` falso, el cupón falso en el carrito), se anota con
   etiqueta `canario_robado`. `es_canario(texto)` es una función pura para que el portero marque la IP.
 - Los canarios no son de nadie: personas inventadas, dominios reservados, claves al azar.
+
+## Ética y datos
+
+- Al pie de cada página de la tienda (real y copia) se avisa: *"Por seguridad, el tráfico de este
+  sitio se registra y monitorea."*
+- La copia **no tiene datos reales**: clientes, pedidos y reseñas inventados (emails en dominios
+  reservados `example.com/.net/.org`). Solo se copian los productos, que son públicos.
+- **No se guardan contraseñas**: ni las claves ni el CSRF ni las cookies llegan a los registros
+  (`decisiones.jsonl`, `copia.jsonl`); el formulario se anota solo si fue a la copia, y sin secretos.
+- Los registros (`*.jsonl`, `copia.db`, `marcadas.db`) **se borran al terminar** el hackathon y no
+  se suben al repo.
+- **Nunca se contraataca**: el portero solo decide adónde va cada visita y anota. No escanea, no
+  responde ataques ni toca equipos de nadie.
 
 ## Cuidado
 

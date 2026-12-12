@@ -27,6 +27,13 @@ portero.py la llama en dos momentos, sin cambiar sus reglas (reglas.py):
    - X-Forwarded-For puesto por el cliente
    - herramienta que no es navegador (curl, python-requests...; o sin Sec-Fetch-* ni
      Accept-Language) pidiendo rutas internas (/admin*, pagar-simulado, webhook)
+
+4. ENUMERACIÓN FUERTE (enumeracion.py): la única señal del puntaje que además MARCA.
+   Si en 60 s el (IP, User-Agent) pide 8 ids distintos de /pedidos/<n> o /admin/..., o junta
+   15 respuestas 404, suma puntos fuertes y:
+   - activo: se marca (IP + navegador) como atacante; lo siguiente va a la copia.
+   - sombra: solo se anota "marcaria": "enumeracion" (no se marca ni se desvía).
+   La lista blanca nunca se marca.
 """
 
 import os
@@ -36,6 +43,7 @@ import threading
 import time
 from collections import OrderedDict, deque
 
+from portero.enumeracion import DetectorEnumeracion
 from portero.reglas import COPIA, REAL
 
 SOMBRA = "sombra"
@@ -56,6 +64,8 @@ PUNTOS = {
     "xff_del_cliente": 2,
     "herramienta_a_ruta_interna": 4,
     "sin_cookies_a_ruta_interna": 2,
+    "enumeracion_ids": 8,          # fuertes: además marcan (ver punto 4)
+    "muchos_404": 8,
 }
 
 ENUMERACION_IDS = 5              # ids distintos de la misma ruta...
@@ -131,6 +141,7 @@ class Politica:
         self.reloj = time.time
         self.candado = threading.Lock()
         self.visitantes = OrderedDict()   # (ip, ua) -> _Visitante
+        self.enumeracion = DetectorEnumeracion()
 
     # --- 1 y 2: modo y marcas ---------------------------------------------------
 
@@ -197,6 +208,8 @@ class Politica:
         clave = (ip, ua)
         ahora = self.reloj()
         senales = self._senales(metodo, ruta, environ, decision, status)
+        fuertes = self.enumeracion.registrar(ip, ua, ruta, status)
+        senales += [(nombre, PUNTOS[nombre]) for nombre in fuertes]
         with self.candado:
             visitante = self._visitante(clave)
             base_id = _base_e_id(ruta)
@@ -227,4 +240,10 @@ class Politica:
             extra["senales"] = [nombre for nombre, _p in senales]
         if total >= UMBRAL_SOSPECHOSO:
             extra["sospecha"] = f"sospechoso ({total} puntos)"
+        if fuertes and decision["motivo"] != "lista_blanca":
+            if self.modo == ACTIVO:
+                self.memoria.marcar(ip, ua, ["enumeracion"] + fuertes)
+                extra["marcado"] = "enumeracion"
+            else:
+                extra["marcaria"] = "enumeracion"   # sombra: solo se anota
         return extra
