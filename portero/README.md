@@ -41,6 +41,7 @@ Para no desviar a un cliente por error:
 | `datos_falsos.py` | Siembra la copia con usuarios, direcciones, pedidos y reseñas inventados (`@ejemplo.invalid`) |
 | `generar_pruebas.py` | Convierte los ataques grabados en `tests/test_desde_ataques.py` |
 | `levantar.sh` | Levanta real, copia y portero en `127.0.0.1` |
+| `publicar.sh`, `volver_atras.sh`, `marcas.sh` | Ponerlo adelante de la tienda online sin cambiar el link, volver atrás y manejar IPs marcadas. Ver `PUBLICAR.md` |
 | `memoria.py` | Guarda las IPs marcadas (con motivo y hora) para que sobrevivan a un reinicio |
 | `estado.py` | Panel en la terminal: `python -m portero.estado [--seguir]` |
 | `decisiones.jsonl` | Una línea por visita: IP, ruta, etiquetas, destino (sin contraseñas). Se crea al usarlo |
@@ -141,4 +142,4 @@ hashes, datos de otro usuario) y que el texto del ataque no vuelve sin escapar.
   Con `PORTERO_PROXIES=1` el portero usa la IP que pone el túnel en `X-Forwarded-For`
   (solo si de verdad hay un túnel adelante; si no, cualquiera la falsea).
 - El atacante desviado pierde su sesión de la real (la copia tiene otra clave). Es a propósito.
-- No se pone adelante de la tienda online sin que el equipo lo decida.
+- No se pone adelante de la tienda online sin que el equipo lo decida. Cómo hacerlo: `PUBLICAR.md`.
