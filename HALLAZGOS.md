@@ -1,0 +1,63 @@
+# Hallazgos: auditoría de Matías (PLAN_MATIAS.md)
+
+Pruebas hechas a mano (vía scripts contra `http://127.0.0.1:5000`, nuestra tienda en local) siguiendo GUIA_PRUEBAS.md sección 2 y los temas de PLAN_MATIAS.md. Antes de empezar: `pytest -q` dio "41 passed, 2 skipped" (base correcta).
+
+## Tarea 1: auto-ataque a mano
+
+| # | Qué probé | Qué pasó | ¿Falla? | Gravedad |
+|---|---|---|---|---|
+| 1 | Login con `' OR 1=1--` en el email | Mensaje "Email o contraseña incorrectos" | No | — |
+| 2 | Mismo mensaje de error con email inexistente vs. clave mala | Mensaje idéntico en ambos casos | No | — |
+| 3 | 7 intentos de login seguidos (misma cuenta, clave mala) | Los primeros 4 dan 200 (rechazo normal), del 5º en adelante 429 | No | — |
+| 4 | Búsqueda con una comilla sola (`'`) | Status 200, sin error | No | — |
+| 5 | Búsqueda con `<script>alert(1)</script>` | Se muestra escapado en la página, no se ejecuta | No | — |
+| 6 | Detalle de producto con id con letras (`/productos/abc`) | 404 | No | — |
+| 7 | Detalle de producto con id gigante (`/productos/999999999999999999999`) | **Error 500** (ver hallazgo A abajo) | **Sí** | Baja |
+| 8 | Carrito: cantidad `-5` | Se rechaza, no queda en el carrito | No | — |
+| 9 | Carrito: cantidad `0` | Se rechaza | No | — |
+| 10 | Carrito: cantidad `999999` (mayor al stock) | Se rechaza ("No hay stock suficiente") | No | — |
+| 11 | Agregar al carrito mandando `precio_centavos=1` además de `producto_id`/`cantidad` | El carrito muestra el precio real de la base ($4.500,00), no el inventado | No | — |
+| 12 | Cupón inventado (`CODIGOFALSO999`) | Rechazado ("Cupón inválido o ya usado") | No | — |
+| 13 | Reusar `BIENVENIDA10` en la misma cuenta después de pagar un pedido con ese cupón | Rechazado | No | — |
+| 14 | Usuario B pide `/pedidos/<id de A>` | 404 | No | — |
+| 15 | Usuario B pide `/pedidos/<id de A>/pagar` | 404 | No | — |
+| 16 | Usuario B intenta pagar `/pedidos/<id de A>/pagar-simulado` | 404 | No | — |
+| 17 | Perfil: mandar `role=admin`/`rol=admin` en el POST de `/perfil` | Se ignora (lista blanca); `/admin` sigue dando 403 | No | — |
+| 18 | Perfil: mandar `usuario_id`/`id` de otra cuenta en el POST | Se ignora; el perfil de B no cambió | No | — |
+| 19 | Reseña con `<script>alert(1)</script>` | Se muestra escapada en el detalle | No | — |
+| 20 | Publicar reseña sin estar logueado | 400 (rechazado) | No | — |
+| 21 | Usuario B borra la reseña de A (`POST /resenas/borrar/<id>`) | 404, la reseña de A sigue existiendo | No | — |
+| 22 | Admin: entrar sin sesión / como cliente logueado | Ambos terminan en `/login` o 403 (nunca ven el panel) | No | — |
+| 23 | Admin: cliente intenta `POST /admin/productos/nuevo` | 403 | No | — |
+| 24 | Rutas trampa `/.env`, `/.git/config`, `/backup.sql` | 404 normal (sin pistas de que son "especiales") | No | — |
+| 25 | Catálogo con `/?min=-1&orden=;DROP` | 200, el orden inválido se ignora (vuelve al orden por defecto) | No | — |
+
+## Tarea 2: temas nuevos (con las guías de `security-skills/CheatSheetSeries`)
+
+| Tema | Guía | Qué probé | Qué pasó | ¿Falta algo? |
+|---|---|---|---|---|
+| Condición de carrera (dos pedidos a la vez) | `Business_Logic_Security_Cheat_Sheet.md` | 2 hilos disparando `POST /pedidos/checkout` casi a la vez, mismo carrito y cupón `BIENVENIDA10` | Se creó **un solo** pedido; el segundo hilo volvió al carrito sin pedido nuevo. El código usa `BEGIN IMMEDIATE` (lock exclusivo de SQLite) + `UPDATE ... WHERE stock >= ?` + `UNIQUE(usuario_id, cupon_id)` | No. Bien protegido. |
+| Sesiones | `Session_Management_Cheat_Sheet.md` | Login, guardé la cookie `session`, hice logout, y reinyecté la cookie **vieja** (de antes del logout) en una sesión nueva | **Sigue autenticado**: `/perfil` responde 200 con los datos de la cuenta (ver hallazgo B abajo) | **Sí**, es el tema conocido de Flask: la sesión es una cookie firmada del lado del cliente, no hay invalidación del lado del servidor al hacer logout. |
+| Subida de archivos | `File_Upload_Cheat_Sheet.md` | Como admin: subí un `.svg` con `onload`, un `.html` renombrado a `.png`, un archivo vacío, y un `.jpg` de 5 MB | Los tres primeros dan 400 (extensión o bytes mágicos no válidos); el de 5 MB da 413 (supera el límite de 3 MB) | No. Las 4 pruebas se rechazaron. |
+| Mensajes de error | `Error_Handling_Cheat_Sheet.md` | `/productos/99999999999999999999`, `/pedidos/abc`, `/?min=-1&orden=;DROP` | El id gigante da **500** (ver hallazgo A); el resto da 404/200 sin filtrar nada | Parcial: el 500 no filtra información (usa la página de error genérica), pero debería ser 400/404 en vez de 500. |
+
+## Tarea 3: escáner automático
+
+No se corrió (no había Docker disponible en este entorno). Pendiente si alguien del equipo lo tiene.
+
+---
+
+## Hallazgo A (gravedad baja): id de producto gigante daba error 500 — **CORREGIDO**
+
+- **Qué probé:** `GET /productos/999999999999999999999` (un entero más grande de lo que soporta SQLite).
+- **Qué pasó:** la ruta respondía **500**, en vez de 404. La página de error era la genérica ("Algo salió mal. Probá de nuevo."), **no filtraba** traceback, SQL ni nada interno — eso estaba bien.
+- **Causa:** Flask acepta el `<int:producto_id>` sin límite de tamaño, pero SQLite no puede bindear un entero tan grande (`OverflowError`) y la consulta lanzaba una excepción no capturada.
+- **Arreglo:** Juan lo corrigió en el commit `95ceaf8` ("Ids gigantes dan 404 y no 500"). Prueba agregada: `tests/test_auditoria.py::test_ids_gigantes_dan_404`.
+
+## Hallazgo B (gravedad media): la cookie de sesión seguía valiendo después del logout — **CORREGIDO**
+
+- **Qué probé:** login, guardé el valor de la cookie `session`, hice logout, y reinyecté la cookie **guardada antes del logout** en un cliente nuevo.
+- **Qué pasó:** `/perfil` respondía 200 con los datos de la cuenta — la sesión "vieja" seguía autenticando.
+- **Causa:** Flask por defecto firma la sesión en una cookie del lado del **cliente**; no había una lista de sesiones válidas en el servidor. `session.clear()` en el logout solo le decía al navegador que mande una cookie vacía en la próxima respuesta, pero no invalidaba la cookie anterior si alguien la había guardado antes.
+- **Por qué importaba:** si un atacante robaba la cookie de sesión (red wifi insegura, XSS en otro sitio, malware, back/forward del navegador en una compu compartida), el logout del usuario legítimo no lo expulsaba.
+- **Arreglo:** Juan lo corrigió en el commit `95ceaf8` agregando `ver_sesion` en `usuarios` (un contador que se incrementa al cerrar sesión; la cookie vieja deja de coincidir). Prueba agregada: `tests/test_auditoria.py::test_logout_anula_la_cookie_copiada`.
