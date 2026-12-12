@@ -435,6 +435,9 @@ def test_headers_de_seguridad(anon, cliente_a):
         assert "unsafe-inline" not in csp, ruta
         assert headers.get("X-Frame-Options") == "DENY", ruta
         assert headers.get("X-Content-Type-Options") == "nosniff", ruta
+        politica = headers.get("Permissions-Policy", "")
+        for permiso in ("camera=()", "microphone=()", "geolocation=()", "payment=()"):
+            assert permiso in politica, (ruta, permiso)
 
 
 def test_paginas_con_sesion_no_se_guardan_en_cache(cliente_a):

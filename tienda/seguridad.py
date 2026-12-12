@@ -173,6 +173,8 @@ def _headers(respuesta):
     respuesta.headers["X-Frame-Options"] = "DENY"
     respuesta.headers["X-Content-Type-Options"] = "nosniff"
     respuesta.headers["Referrer-Policy"] = "same-origin"
+    # La tienda no usa cámara, micrófono, ubicación ni la API de pagos del navegador: se apagan.
+    respuesta.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     # HSTS en producción: con COOKIE_SEGURA=1 el sitio va siempre por HTTPS
     # (aunque el HTTPS lo termine el proxy de la plataforma).
     if request.is_secure or current_app.config.get("SESSION_COOKIE_SECURE"):
