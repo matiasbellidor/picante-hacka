@@ -31,6 +31,7 @@ import threading
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, quote, urlsplit
 
+from portero.memoria import Memoria
 from portero.reglas import COPIA, REAL, decidir, leer_lista_blanca, pares_de_formulario, sin_secretos
 
 CARPETA = os.path.dirname(os.path.abspath(__file__))
@@ -89,7 +90,7 @@ class Portero:
         self.archivo = archivo_decisiones or os.path.join(CARPETA, "decisiones.jsonl")
         self.proxies = max(0, int(proxies))
         self.timeout = float(timeout)
-        self.marcadas = set()
+        self.marcadas = Memoria(os.environ.get("PORTERO_MEMORIA"))  # sobrevive reinicios (memoria.py)
         self.candado = threading.Lock()
 
     # --- Quién es -------------------------------------------------------------
@@ -213,7 +214,7 @@ class Portero:
         if decision["marcar"]:
             with self.candado:
                 if len(self.marcadas) < MAX_MARCADAS:
-                    self.marcadas.add(ip)
+                    self.marcadas.add(ip, decision["seguras"])
         destino = decision["destino"]
 
         entrada = {

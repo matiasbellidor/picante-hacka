@@ -10,6 +10,7 @@
 #   PORTERO_LISTA_BLANCA   IPs que nunca se desvían, ej. "127.0.0.1,10.0.0.5"
 #   DATABASE_REAL          base de la tienda real (por defecto instance/tienda.db)
 #   SECRET_KEY             clave de la tienda real (por defecto una al azar)
+#   PORTERO_MEMORIA        archivo de IPs marcadas (por defecto portero/marcadas.db; vacío = solo RAM)
 
 set -euo pipefail
 
@@ -65,6 +66,7 @@ PIDS+=($!)
 # 3) Portero adelante de las dos.
 PORTERO_REAL="http://$HOST:$PUERTO_REAL" \
 PORTERO_COPIA="http://$HOST:$PUERTO_COPIA" \
+PORTERO_MEMORIA="${PORTERO_MEMORIA-$CARPETA/marcadas.db}" \
     "${GUNICORN[@]}" --threads 16 --bind "$HOST:$PUERTO_PORTERO" "portero.portero:crear_app()" &
 PIDS+=($!)
 

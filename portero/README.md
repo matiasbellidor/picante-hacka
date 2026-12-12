@@ -21,7 +21,8 @@ Visitante → PORTERO :9000 ─┬─ normal   → tienda REAL  :9001 (base real
 2. **Lo dudoso solo se anota** (va a la real): mirar `/pedidos/5`, cantidades negativas,
    campos `rol=admin`, URLs internas, comandos. Ante la duda, a la real.
 3. **IP marcada queda marcada:** todo lo que haga después va a la copia
-   (se olvida al reiniciar el portero).
+   Con `PORTERO_MEMORIA` (por defecto en `levantar.sh`) se guarda en `marcadas.db` y
+   sobrevive a un reinicio. Se recuerdan hasta 50.000 IPs; al pasarse, se olvidan las más viejas.
 4. **Si la copia se cae**, el atacante recibe un error genérico. **Nunca** se lo manda a la real.
 5. **Lista blanca:** las IPs de `PORTERO_LISTA_BLANCA` nunca se desvían.
 
@@ -40,9 +41,12 @@ Para no desviar a un cliente por error:
 | `datos_falsos.py` | Siembra la copia con usuarios, direcciones, pedidos y reseñas inventados (`@ejemplo.invalid`) |
 | `generar_pruebas.py` | Convierte los ataques grabados en `tests/test_desde_ataques.py` |
 | `levantar.sh` | Levanta real, copia y portero en `127.0.0.1` |
+| `memoria.py` | Guarda las IPs marcadas (con motivo y hora) para que sobrevivan a un reinicio |
+| `estado.py` | Panel en la terminal: `python -m portero.estado [--seguir]` |
 | `decisiones.jsonl` | Una línea por visita: IP, ruta, etiquetas, destino (sin contraseñas). Se crea al usarlo |
 | `copia.jsonl` | Registro de la tienda copia (lo que hizo el atacante). Se crea al usarlo |
 | `copia.db` | Base de la copia (datos falsos). Se crea al usarlo |
+| `marcadas.db` | IPs marcadas (SQLite, permisos 0600). Se crea al usarlo |
 
 Los `.jsonl` y `.db` no se suben al repo.
 
@@ -64,6 +68,8 @@ Variables útiles:
 | `PORTERO_PROXIES` | Cuántos proxies hay **adelante** del portero (por defecto 0). Ver "Cuidado" |
 | `DATABASE_REAL` | Base de la tienda real (por defecto `instance/tienda.db`) |
 | `PORTERO_TIMEOUT` | Segundos máximos de espera a la tienda (por defecto 10) |
+| `PORTERO_MEMORIA` | Archivo de IPs marcadas (`levantar.sh`: `portero/marcadas.db`; vacío = solo en RAM) |
+| `PORTERO_MEMORIA_MAX` | Cuántas IPs recordar como máximo (por defecto 50.000) |
 
 ## Demo (salida real)
 
@@ -94,6 +100,17 @@ Lo que anotó el portero (`decisiones.jsonl`, resumido):
 127.0.0.2 GET /productos/1                   -> copia ip_marcada
 127.0.0.5 GET /.env   (lista blanca)         -> real  lista_blanca [ruta_sensible, trampa]
 ```
+
+Para mirarlo en vivo (ideal para proyectar), en otra terminal:
+
+```bash
+python -m portero.estado            # una foto
+python -m portero.estado --seguir   # se refresca cada 2 s; Ctrl+C para salir
+```
+
+Muestra visitas totales, cuántas fueron a la real y a la copia, las IPs marcadas con
+motivo y hora, los ataques más vistos y las últimas 10 decisiones. Lo que manda el
+visitante se muestra escapado (un atacante no puede meter códigos en la terminal).
 
 Después, convertir los ataques en pruebas y correrlas contra la tienda real:
 
