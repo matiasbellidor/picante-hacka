@@ -21,6 +21,25 @@
   <button class="boton-guardar">Guardar cambios</button>
 </form>
 
+<h2>Cambiar contraseña</h2>
+<form method="post" action="{{ url_for('perfil.cambiar_clave') }}" class="formulario">
+  {{ csrf_input() }}
+  <label>Contraseña actual
+    <input type="password" name="clave_actual" required maxlength="128" autocomplete="current-password">
+  </label>
+  <label>Contraseña nueva (mínimo {{ clave_min }} caracteres)
+    <input type="password" name="clave_nueva" required minlength="{{ clave_min }}" maxlength="128" autocomplete="new-password">
+  </label>
+  <button>Cambiar contraseña</button>
+</form>
+
+<h2>Sesiones</h2>
+<p class="ayuda">¿Entraste desde una compu ajena o perdiste el celular? Esto cierra tu sesión en todos lados.</p>
+<form method="post" action="{{ url_for('perfil.cerrar_sesiones') }}">
+  {{ csrf_input() }}
+  <button>Cerrar todas mis sesiones</button>
+</form>
+
 {% if usuario['direccion'] %}
 <p class="direccion-actual">Tus pedidos se envían a: <strong>{{ usuario['direccion'] }}</strong></p>
 {% endif %}

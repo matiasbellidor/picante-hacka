@@ -11,6 +11,7 @@ from .seguridad import (
     anotar_fallo,
     cerrar_sesion,
     demasiados_intentos,
+    error_clave,
     iniciar_sesion,
     limpiar_fallos,
     texto_limpio,
@@ -72,8 +73,8 @@ def registro():
             flash("El nombre tiene caracteres no permitidos.")
         elif len(email) > EMAIL_MAX or not EMAIL_VALIDO.match(email):
             flash("El email no es válido.")
-        elif len(clave) < 8 or len(clave) > 128:
-            flash("La contraseña debe tener entre 8 y 128 caracteres.")
+        elif error_clave(clave):
+            flash(error_clave(clave))
         else:
             db = get_db()
             try:
