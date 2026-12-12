@@ -349,3 +349,47 @@ def test_registro_sin_falso_idor_en_productos_y_con_errores_500(app, monkeypatch
     ultima = _lineas(archivo_500)[-1]
     assert ultima["status"] == 500 and ultima["ruta"] == "/_prueba_500"
     assert "error_servidor" in _tipos(ultima)
+
+
+# === 13. El límite de intentos no llena la memoria ==================================
+
+def test_emails_gigantes_no_llenan_la_memoria_del_limite(app, anon):
+    """Cada login con un email distinto y gigante quedaba guardado para siempre en el
+    contador de intentos (incluso los que ya daban 429): con unos cientos de pedidos
+    el servidor se queda sin memoria y se cae la tienda."""
+    from tienda import seguridad
+
+    csrf = token(anon)
+    for i in range(40):
+        email = f"{i}" + "a" * 100_000 + "@x.com"
+        respuesta = anon.post("/login", data={"csrf": csrf, "email": email, "clave": "x"})
+        assert respuesta.status_code in (200, 429)
+    # Las claves guardan como mucho el largo máximo de un email, no 100 KB cada una.
+    assert max(len(clave) for clave in seguridad._intentos) < 400
+    # Los pedidos rechazados con 429 no agregan claves nuevas.
+    assert len(seguridad._intentos) <= 1 + 2 * 20
+
+
+def test_las_claves_viejas_del_limite_se_borran(app, monkeypatch):
+    from tienda import seguridad
+
+    ahora = [1_000_000.0]
+    monkeypatch.setattr(seguridad.time, "time", lambda: ahora[0])
+    seguridad._ultima_limpieza[0] = 0.0
+    for i in range(50):
+        seguridad.anotar_fallo(f"cuenta:{i}@x.com")
+    assert len(seguridad._intentos) == 50
+    # Pasada la ventana más larga, el próximo fallo borra las claves viejas.
+    ahora[0] += seguridad.VENTANA_MAXIMA + 61
+    seguridad.anotar_fallo("cuenta:nueva@x.com")
+    assert list(seguridad._intentos) == ["cuenta:nueva@x.com"]
+
+
+def test_registro_rechaza_emails_de_mas_de_254(app):
+    cliente = app.test_client()
+    largo = "a" * 64 + "@" + "b" * 190 + "." + "c" * 50
+    registrar(cliente, largo)
+    assert consultar(app, "SELECT id FROM usuarios WHERE email = ?", (largo,)) == []
+    # Control: un email normal se sigue registrando y entra.
+    registrar(cliente, "normal@prueba.test")
+    assert logueado(cliente)
