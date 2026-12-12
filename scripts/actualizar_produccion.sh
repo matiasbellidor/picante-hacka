@@ -29,7 +29,7 @@ set -euo pipefail
 REF="${1:-origin/main}"
 DIR="${2:-$HOME/tienda-online}"
 REPO="${REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-VENV_BIN="${VENV_BIN:-/tmp/claude-1000/s/898405539349/scratchpad/venv-tienda/.venv/bin}"
+VENV_BIN="${VENV_BIN:-$REPO/.venv/bin}"
 PAGO_SIMULADO="${PAGO_SIMULADO:-0}"
 PUERTO=8000
 URL="http://127.0.0.1:$PUERTO"
