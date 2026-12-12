@@ -142,7 +142,7 @@ def crear_admin_comando(email, clave):
     conexion = get_db()
     conexion.execute(
         "INSERT INTO usuarios (email, password_hash, rol) VALUES (?, ?, 'admin') "
-        "ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash, rol = 'admin'",
+        "ON CONFLICT(email) DO UPDATE SET password_hash = excluded.password_hash, rol = 'admin', ver_sesion = ver_sesion + 1",
         (email.strip().lower(), generate_password_hash(clave)),
     )
     conexion.commit()
