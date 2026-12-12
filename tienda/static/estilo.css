@@ -19,3 +19,12 @@ table{border-collapse:collapse;width:100%;background:#fff}
 th,td{padding:.5rem;border-bottom:1px solid #ddd;text-align:left}
 .resena{background:#fff;padding:.6rem 1rem;border-radius:6px;margin:.5rem 0}
 .busqueda{margin-bottom:1rem}
+
+/* --- Perfil (Cami) --- */
+.formulario{max-width:560px}
+.formulario input{width:100%;box-sizing:border-box}
+.ayuda{display:block;color:#666;font-size:.85rem;margin-top:.2rem}
+.con-error input{border:2px solid #b3261e}
+.error-campo{display:block;color:#b3261e;font-size:.9rem;margin-top:.2rem}
+.boton-guardar{background:#2e7d32}
+.direccion-actual{background:#fff;padding:.6rem 1rem;border-radius:6px}
