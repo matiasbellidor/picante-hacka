@@ -16,6 +16,21 @@ Si el venv con Flask y gunicorn está en otro lado:
 VENV=/ruta/al/.venv bash demo/correr_demo.sh
 ```
 
+Para correrla sin interacción (sin pausas, por ejemplo en CI o para probarla rápido):
+
+```bash
+DEMO_SIN_PAUSA=1 bash demo/correr_demo.sh
+```
+
+Variables de entorno:
+
+- `VENV`: venv con flask y gunicorn (por defecto `.venv` del repo).
+- `DEMO_TMP`: carpeta para los archivos temporales (por defecto una nueva con `mktemp`).
+- `DEMO_PUERTO_VIEJO` / `DEMO_PUERTO_NUEVO`: puertos de la tienda vieja y la actual (por defecto `18901` y `18902`).
+- `DEMO_SIN_PAUSA=1`: no pausa entre pasos (sin ella, el script espera Enter entre cada bloque para la demo en vivo).
+
+Si algo falla en el momento (red, venv, lo que sea), `demo/salida_ejemplo.txt` tiene un ejemplo completo de la salida esperada como plan B para mostrar en la demo en vivo.
+
 Qué hace el script:
 
 1. Saca de git la versión **vieja** (commit `9c4fb63`, antes del arreglo) a una carpeta temporal.

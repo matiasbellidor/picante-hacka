@@ -1,0 +1,40 @@
+# EJEMPLO escrito a mano (no es una grabación real de esta corrida).
+# Generado así porque este entorno es Windows/Git Bash sin el venv con
+# gunicorn (gunicorn no corre en Windows); correr el script de verdad
+# en Linux/Mac con DEMO_SIN_PAUSA=1 para regrabar esta salida real:
+#   DEMO_SIN_PAUSA=1 bash demo/correr_demo.sh > demo/salida_ejemplo.txt 2>&1
+# El formato de abajo refleja exactamente lo que imprime el script y
+# demo/ataque_cookie.py.
+
+Levantando la tienda VIEJA (9c4fb63) en 127.0.0.1:18901 y la ACTUAL en 127.0.0.1:18902...
+
+############  1) TIENDA VIEJA (antes del arreglo)  ############
+
+Atacando http://127.0.0.1:18901
+  -> Usuario registrado: victima-3f380669@demo.test
+  -> Login correcto
+  -> Cookie copiada: session=eyJfcGVybWFuZW50Ijp0cnVlL...
+  -> Con la copia se ve el perfil (normal: todavía no cerró sesión)
+  -> La víctima hizo LOGOUT
+  -> GET /perfil/ con la cookie vieja -> HTTP 200
+
+============================================================
+  VULNERABLE: entré con la cookie vieja
+  (se ve el perfil de victima-3f380669@demo.test)
+============================================================
+
+############  2) TIENDA ACTUAL (con el arreglo)  ############
+Atacando http://127.0.0.1:18902
+  -> Usuario registrado: victima-9a21f0cc@demo.test
+  -> Login correcto
+  -> Cookie copiada: session=eyJfcGVybWFuZW50Ijp0cnVlL...
+  -> Con la copia se ve el perfil (normal: todavía no cerró sesión)
+  -> La víctima hizo LOGOUT
+  -> GET /perfil/ con la cookie vieja -> HTTP 302 /login?siguiente=/perfil/
+
+============================================================
+  PROTEGIDO: la cookie vieja ya no sirve
+  (me manda al login)
+============================================================
+
+Apagando las dos tiendas...
