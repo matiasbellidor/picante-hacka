@@ -36,6 +36,12 @@ def publicar(producto_id):
         "SELECT 1 FROM resenas WHERE producto_id = ? AND usuario_id = ?", (producto_id, usuario_id)
     ).fetchone() is not None:
         flash("Ya publicaste una reseña de este producto. Si querés cambiarla, borrala y escribí otra.")
+    elif db.execute(
+        "SELECT 1 FROM pedidos p JOIN pedido_items pi ON pi.pedido_id = p.id "
+        "WHERE p.usuario_id = ? AND p.estado = 'pagada' AND pi.producto_id = ?",
+        (usuario_id, producto_id),
+    ).fetchone() is None:
+        flash("Para reseñar este producto primero tenés que comprarlo y pagarlo.")
     else:
         try:
             db.execute(

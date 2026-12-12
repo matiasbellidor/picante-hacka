@@ -111,6 +111,11 @@ def test_xss_en_resena_se_escapa(app, cliente_a, anon):
     # Una reseña por usuario y producto: cada ataque va en un producto distinto.
     productos = [p["id"] for p in productos_con_stock(app)[:2]]
     ataques = ["<script>alert('xss')</script>", '<img src=x onerror="alert(1)">']
+    # Para poder reseñar hay que haber comprado y pagado cada producto.
+    for producto in productos:
+        agregar(cliente_a, producto, 1)
+    pedido = checkout(cliente_a)
+    pagar_simulado(cliente_a, pedido)
     for producto, ataque in zip(productos, ataques):
         post(cliente_a, f"/resenas/{producto}", {"texto": ataque})
     # Las reseñas se publicaron (si no, la prueba no probaría nada)...
@@ -500,6 +505,7 @@ def test_ninguna_respuesta_filtra_hashes_ni_trazas(app, cliente_a, cliente_b, ad
     """Recorre las páginas de todos los roles. El chequeo lo hace el cliente vigilado
     (conftest.ClienteVigilado): falla si aparece password_hash, $2b$, scrypt:, Traceback o un secreto."""
     pedido_a = comprar(cliente_a, app)
+    pagar_simulado(cliente_a, pedido_a)
     producto = productos_con_stock(app)[0]["id"]
     post(cliente_a, f"/resenas/{producto}", {"texto": "buena"})
     rutas = ["/", "/login", "/registro", "/carrito/", "/pedidos/", "/perfil/", "/admin/",
@@ -571,6 +577,8 @@ def test_admin_crud_protegido_y_subida_solo_imagenes(app, cliente_a, anon, admin
 
 def test_b_no_edita_ni_borra_resena_de_a(app, cliente_a, cliente_b):
     producto = productos_con_stock(app)[0]["id"]
+    pedido_a = comprar(cliente_a, app)
+    pagar_simulado(cliente_a, pedido_a)
     post(cliente_a, f"/resenas/{producto}", {"texto": "La reseña de A"})
     resena = consultar(app, "SELECT id FROM resenas WHERE texto = 'La reseña de A'")[0]["id"]
 
