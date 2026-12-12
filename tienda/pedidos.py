@@ -13,13 +13,18 @@ import hashlib
 import hmac
 import json
 
-from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 
 from .carrito import UNIDADES_MAX_PEDIDO, calcular_totales, cupon_valido, items_del_carrito
 from .db import get_db
 from .seguridad import login_requerido, usuario_actual
 
 bp = Blueprint("pedidos", __name__, url_prefix="/pedidos")
+
+# Freno contra acaparar stock (pedir todo, cancelar o dejar vencer, repetir):
+# con CANCELADOS_MAX pedidos cancelados o vencidos en la última ventana, no se crea otro.
+CANCELADOS_MAX = 3
+CANCELADOS_VENTANA_MINUTOS = 60
 
 
 def _cancelar(db, pedido_id):
@@ -110,6 +115,18 @@ def checkout():
     if pendiente is not None:
         flash("Ya tenés un pedido sin pagar: pagalo o cancelalo antes de hacer otro.")
         return redirect(url_for("pedidos.pagar", pedido_id=pendiente["id"]))
+
+    # Los vencidos también quedan como 'cancelada' (liberar_vencidos), así que cuentan acá.
+    cancelados = db.execute(
+        "SELECT COUNT(*) FROM pedidos WHERE usuario_id = ? AND estado = 'cancelada' AND creado > datetime('now', ?)",
+        (usuario["id"], f"-{CANCELADOS_VENTANA_MINUTOS} minutes"),
+    ).fetchone()[0]
+    if cancelados >= CANCELADOS_MAX:
+        flash(
+            f"Cancelaste o dejaste vencer {cancelados} pedidos en la última hora. "
+            "Para que el stock quede libre para todos, esperá un rato antes de hacer otro pedido."
+        )
+        return redirect(url_for("carrito.ver"))
 
     items = items_del_carrito(usuario["id"])
     if not items:
@@ -228,7 +245,23 @@ def procesar_aviso_pago(cuerpo: bytes, firma: str) -> bool:
         (pedido_id, monto, limite),
     )
     db.commit()
+    if cambio.rowcount != 1:
+        _avisar_pago_sin_pedido(db, pedido_id, monto)
     return cambio.rowcount == 1
+
+
+def _avisar_pago_sin_pedido(db, pedido_id, monto):
+    """La pasarela cobró (firma válida, aprobado) pero el pedido ya estaba cancelado o vencido.
+
+    No se reabre el pedido (su stock ya se liberó), pero queda anotado en el registro
+    y en el log para devolverle la plata al cliente.
+    """
+    pedido = db.execute("SELECT estado, total FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+    if pedido is None or pedido["estado"] != "cancelada":
+        return
+    aviso = {"tipo": "cobrado_sin_pedido", "pedido_id": pedido_id, "monto": monto, "accion": "devolver"}
+    g.registro_aviso = aviso
+    current_app.logger.warning("Pago cobrado sin pedido, hay que devolverlo: %s", aviso)
 
 
 @bp.route("/webhook-pago", methods=["POST"])
