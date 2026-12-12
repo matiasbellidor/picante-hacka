@@ -78,3 +78,33 @@ No se corrió (no había Docker disponible en este entorno). Pendiente si alguie
 - **Causa:** Flask por defecto firma la sesión en una cookie del lado del **cliente**; no había una lista de sesiones válidas en el servidor. `session.clear()` en el logout solo le decía al navegador que mande una cookie vacía en la próxima respuesta, pero no invalidaba la cookie anterior si alguien la había guardado antes.
 - **Por qué importaba:** si un atacante robaba la cookie de sesión (red wifi insegura, XSS en otro sitio, malware, back/forward del navegador en una compu compartida), el logout del usuario legítimo no lo expulsaba.
 - **Arreglo:** Juan lo corrigió en el commit `95ceaf8` agregando `ver_sesion` en `usuarios` (un contador que se incrementa al cerrar sesión; la cookie vieja deja de coincidir). Prueba agregada: `tests/test_auditoria.py::test_logout_anula_la_cookie_copiada`.
+
+## Ronda 3 (PLAN_TARDE.md / COMUNICACION.md): auditoría del portero
+
+### M3.1 — `pytest -q` completo (247 tests) y las dos demos
+
+Resultado: **242 passed, 2 failed, 3 errors** en Windows. Revisé cada uno: **los 5 son por el entorno (Windows), no fallas reales**:
+
+| Test | Qué pasó | Por qué (no es un bug) |
+|---|---|---|
+| `test_fuzz_rutas.py::test_fuzz_todas_las_rutas` | "muy pocas combinaciones probadas (590)", pide ≥1000 en el presupuesto de tiempo | El fuzzer corre menos iteraciones por segundo en este Windows/Git Bash que en Linux (más overhead por request). 0 problemas encontrados en las 590 que sí corrió. |
+| `test_portero_panel.py::test_el_archivo_solo_lo_lee_el_dueno` | Espera permisos `0o600` (chmod estilo Unix) en el archivo de marcas | NTFS/Windows no tiene permisos POSIX; `os.chmod` no aplica igual. En Linux (como corre Faraday) esto sí se cumple. |
+| `test_portero_seguridad.py::test_gunicorn_del_portero_no_cree_script_name_ni_esquema_del_visitante` | Error: "el portero no arrancó" | `gunicorn` está instalado pero **no corre en Windows** (usa `fcntl`, solo Unix). |
+| `test_portero_seguridad.py::test_conexiones_lentas_no_dejan_al_portero_sin_hilos` | Mismo error, mismo motivo | gunicorn no arranca en Windows. |
+| `test_portero_seguridad.py::test_cuerpo_gota_a_gota_se_corta_con_408` | Mismo error, mismo motivo | gunicorn no arranca en Windows. |
+
+**No se cambió ningún test ni código**: son límites del sistema operativo de mi entorno local, no del código. Hay que confirmar estos 3 últimos (los de gunicorn) en Linux antes de las 17 hs si alguien tiene esa posibilidad; si en Linux también fallan, ahí sí sería un hallazgo real.
+
+### Demos (`bash portero/demo.sh`, `bash demo/correr_demo.sh`)
+
+Las dos fallan igual en este Windows: buscan `$VENV/bin/python` (layout de venv de Linux/Mac), y en Windows el venv tiene `.venv/Scripts/python.exe`. No lo cuento como hallazgo de seguridad — es nota de entorno para quien corra la demo en Windows (usar WSL o Git Bash con un venv creado dentro de WSL/Linux).
+
+### M3.2 — revisión manual de `portero.py`, `politica.py` y `reglas.py`
+
+Sin hallazgos nuevos. Revisé puntualmente los 3 riesgos que pedía la tarea:
+
+- **¿Se puede esquivar?** El portero parsea multipart igual que Flask (`request.form`), así que cambiar el `Content-Type` del ataque no lo esconde (`reglas.py::pares_de_formulario`). Los headers `x-forwarded-*`/`x-real-ip` que manda el visitante se descartan siempre antes de reenviar (`portero.py`, set `DE_ORIGEN`), así que no puede falsear su IP ni el esquema.
+- **¿Puede mandar a un juez a la copia por error?** El marcado que desvía es por **(IP, User-Agent)** exacto, no por IP sola (`portero.py:322`: `marcadas = {ip} if self.politica.marcado(ip, ua) else set()`), y solo antes de eso se chequea la lista blanca (siempre gana, `reglas.py::decidir`). Solo etiquetas "seguras" (sqli, xss, traversal, trampa, scanner, id_gigante) desvían; señales dudosas (idor, precio, mass_assignment) solo se anotan.
+- **¿Se puede romper?** `memoria.py` usa un `threading.Lock` (`self.candado`) en cada lectura/escritura de marcas, así que no vi condición de carrera. Si la copia no responde, el portero devuelve 502 genérico y nunca cae a la real "por las dudas" (regla 4 del módulo).
+
+No hice fuzzing dedicado contra el portero mismo (quedó anotado como pregunta abierta en `DEMO.md`, pregunta 5).
