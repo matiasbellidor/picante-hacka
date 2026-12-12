@@ -1,0 +1,9 @@
+[submodule "security-skills/secure-agent-playbook"]
+	path = security-skills/secure-agent-playbook
+	url = https://github.com/OWASP/secure-agent-playbook
+[submodule "security-skills/PayloadsAllTheThings"]
+	path = security-skills/PayloadsAllTheThings
+	url = https://github.com/swisskyrepo/PayloadsAllTheThings
+[submodule "security-skills/CheatSheetSeries"]
+	path = security-skills/CheatSheetSeries
+	url = https://github.com/OWASP/CheatSheetSeries

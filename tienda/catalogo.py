@@ -1,13 +1,40 @@
-"""Funciones 2 y 3: catálogo con búsqueda y detalle de producto.
-
-Versión mínima de la base. La completa Matías (ver PLAN_V1.md).
-"""
+"""Funciones 2 y 3: catálogo con búsqueda y detalle de producto (Matías, ver PLAN_V1.md)."""
 
 from flask import Blueprint, abort, render_template, request
 
 from .db import get_db
 
 bp = Blueprint("catalogo", __name__)
+
+# Imagen real por producto (función 2/3: cargar los 10 productos con imagen).
+# Solo se asigna si el producto todavía tiene el placeholder genérico, así no
+# pisa imágenes que un admin ya haya subido desde el panel.
+IMAGENES_PRODUCTOS = {
+    "Yerba Mate 1 kg": "img/productos/yerba.svg",
+    "Mate de calabaza": "img/productos/mate.svg",
+    "Bombilla de alpaca": "img/productos/bombilla.svg",
+    "Termo 1 L": "img/productos/termo.svg",
+    "Dulce de leche 400 g": "img/productos/dulce-de-leche.svg",
+    "Alfajores x6": "img/productos/alfajores.svg",
+    "Café molido 500 g": "img/productos/cafe.svg",
+    "Taza de cerámica": "img/productos/taza.svg",
+    "Galletitas de avena": "img/productos/galletitas.svg",
+    "Miel pura 500 g": "img/productos/miel.svg",
+}
+
+
+def _asignar_imagenes(estado):
+    with estado.app.app_context():
+        db = get_db()
+        for nombre, archivo in IMAGENES_PRODUCTOS.items():
+            db.execute(
+                "UPDATE productos SET imagen = ? WHERE nombre = ? AND imagen = 'img/producto.svg'",
+                (archivo, nombre),
+            )
+        db.commit()
+
+
+bp.record_once(_asignar_imagenes)
 
 
 @bp.route("/")

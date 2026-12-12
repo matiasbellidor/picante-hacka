@@ -1,7 +1,9 @@
-"""Función 9: reseñas. A COMPLETAR por Matías (ver PLAN_V1.md).
+"""Función 9: reseñas (Matías, ver PLAN_V1.md).
 
-Ya funciona lo mínimo: un cliente logueado publica una reseña y se ve en el detalle.
-Reglas: texto escapado en la plantilla (nunca |safe), largo máximo, solo logueados.
+Un cliente logueado publica texto libre, visible para cualquier visitante en el
+detalle del producto. Reglas: texto escapado en la plantilla (nunca |safe),
+largo máximo (1 a 1000 caracteres, también chequeado en la base) y solo
+usuarios logueados pueden publicar.
 """
 
 from flask import Blueprint, abort, flash, redirect, request, url_for

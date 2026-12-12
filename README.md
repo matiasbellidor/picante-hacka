@@ -33,3 +33,5 @@ Nunca usar `--debug` en producción.
 - [REAPER_IMMUNE.md](REAPER_IMMUNE.md): listas de auto-ataque y de usuario normal, y guion de la demo.
 - [IDEAS_SEGURIDAD.md](IDEAS_SEGURIDAD.md): toda la investigación.
 - [PITCH.md](PITCH.md): la idea para vender.
+- [SECURITY.md](SECURITY.md): recursos de seguridad (submódulos) para pentestear la tienda.
+- [GUIDELINES.md](GUIDELINES.md): guías de UX, legal y conversión para el ecommerce.
