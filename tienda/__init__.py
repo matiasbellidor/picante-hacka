@@ -48,9 +48,10 @@ def create_app():
 
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
 
-    from . import db, registro, seguridad
+    from . import db, oraculos, registro, seguridad
 
     db.init_app(app)
+    oraculos.init_app(app)
     seguridad.init_app(app)
     registro.init_app(app)
 
