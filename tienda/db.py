@@ -112,6 +112,7 @@ def close_db(_e=None):
 def init_db():
     conexion = get_db()
     conexion.executescript(ESQUEMA)
+    _indice_resena_unica(conexion)
     # Bases creadas antes de agregar ver_sesion: se agrega la columna.
     columnas = {fila["name"] for fila in conexion.execute("PRAGMA table_info(usuarios)")}
     if "ver_sesion" not in columnas:
@@ -123,6 +124,21 @@ def init_db():
         )
         conexion.execute("INSERT INTO cupones (codigo, porcentaje) VALUES (?, ?)", ("BIENVENIDA10", 10))
     conexion.commit()
+
+
+def _indice_resena_unica(conexion):
+    """Una reseña por usuario y producto, garantizada por la base (no solo por Python).
+
+    Si una base vieja ya tiene reseñas repetidas (por la carrera de dos POST a la vez),
+    se deja la más antigua de cada par y se borran las otras antes de crear el índice.
+    """
+    conexion.execute(
+        "DELETE FROM resenas WHERE id NOT IN "
+        "(SELECT MIN(id) FROM resenas GROUP BY usuario_id, producto_id)"
+    )
+    conexion.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS resenas_usuario_producto ON resenas (usuario_id, producto_id)"
+    )
 
 
 @click.command("init-db")

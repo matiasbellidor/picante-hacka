@@ -37,12 +37,17 @@ def publicar(producto_id):
     ).fetchone() is not None:
         flash("Ya publicaste una reseña de este producto. Si querés cambiarla, borrala y escribí otra.")
     else:
-        db.execute(
-            "INSERT INTO resenas (producto_id, usuario_id, texto) VALUES (?, ?, ?)",
-            (producto_id, usuario_id, texto),
-        )
-        db.commit()
-        flash("Reseña publicada.")
+        try:
+            db.execute(
+                "INSERT INTO resenas (producto_id, usuario_id, texto) VALUES (?, ?, ?)",
+                (producto_id, usuario_id, texto),
+            )
+            db.commit()
+            flash("Reseña publicada.")
+        except db.IntegrityError:
+            # Dos envíos a la vez: el índice UNIQUE(usuario_id, producto_id) frena el segundo.
+            db.rollback()
+            flash("Ya publicaste una reseña de este producto. Si querés cambiarla, borrala y escribí otra.")
     return redirect(url_for("catalogo.detalle", producto_id=producto_id))
 
 
