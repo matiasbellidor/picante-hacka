@@ -158,16 +158,17 @@ PATRONES = [
     ("sqli", 5, r"'(\s|\)|/\*[^*]{0,30}\*/)*(or|and)(\s|\(|/\*[^*]{0,30}\*/)+['\"\w]+\s*[=<>]"
                 r"|'(\s|\)|/\*[^*]{0,30}\*/)*(or|and)(\s|/\*[^*]{0,30}\*/)+\d+\s*(--|#|;|&|\n|$)"
                 r"|'(\s|\))*order\s+by\s+\d"
-                r"|union(\s|/\*.*?\*/)+(all\s+)?select|information_schema|sleep\s*\(\s*\d|benchmark\s*\("
+                r"|union(\s|/\*[^*]*\*/)+(all\s+)?select|information_schema|sleep\s*\(\s*\d|benchmark\s*\("
                 r"|;\s*(drop\s+(table|database)|delete\s+from|insert\s+into|update\s+\w+\s+set)\b"
                 r"|'(\s|\))*(--|#)(\s*-|\s+\w{1,8})?\s*(&|\n|$)"
                 r"|\bor\s+1\s*=\s*1"),
-    ("xss", 5, r"<\s*script|javascript\s*:|<[a-z/][^>]*[\s/]on\w+\s*=|<\s*(svg|iframe|img)[^>]*>|document\.cookie|alert\s*\("),
+    # [^<>] (y no [^>]) para que "<a<a<a..." no tarde segundos (backtracking cuadrático).
+    ("xss", 5, r"<\s*script|javascript\s*:|<[a-z/][^<>]*[\s/]on\w+\s*=|<\s*(svg|iframe|img)[^<>]*>|document\.cookie|alert\s*\("),
     # ../ solo al principio de un valor o de un segmento de ruta (f=../x, /static/../x).
     # Así "(ver ../ arriba)" o "llegó.../" en una reseña no cuentan.
     ("traversal", 5, r"(?<![^=/\\?&:\n])\.\.[/\\]|/etc/passwd|/etc/shadow|c:\\windows|win\.ini"),
     # (?!\s*=) evita marcar parámetros normales como &id=5 o &cat=bebidas
-    ("cmdi", 5, r"[;&|]\s*(ls|cat|id|whoami|uname|curl|wget|nc|bash|sh|ping)\b(?!\s*=)|\$\([^)]*\)|`[^`]+`"),
+    ("cmdi", 5, r"[;&|]\s*(ls|cat|id|whoami|uname|curl|wget|nc|bash|sh|ping)\b(?!\s*=)|\$\([^()]*\)|`[^`]+`"),
     ("ssrf", 4, r"(https?://)?(169\.254\.169\.254|localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])"),
 ]
 PATRONES = [(t, p, re.compile(r, re.I | re.S)) for t, p, r in PATRONES]
@@ -253,7 +254,8 @@ SECRETOS = re.compile(
     r"[\"'](password|passwd|password_hash|hash|contraseña|secret|api_?key)[\"']\s*:\s*[\"'][^\"']{3,}|AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{10,}|ghp_[0-9a-zA-Z]{20,}|\$2[aby]\$\d{2}\$",
     re.I,
 )
-SCRIPT_EN_PETICION = re.compile(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>|<[^>]+\son\w+\s*=[^>]*>", re.I | re.S)
+# Sin [^>]+ ni .*? sin tope: con "<<<<..." o "<script>" repetido tardaba segundos por petición.
+SCRIPT_EN_PETICION = re.compile(r"<\s*script[^<>]*>.{0,1000}?<\s*/\s*script\s*>|<[^<>]+\son\w+\s*=[^<>]*>", re.I | re.S)
 
 
 def analizar_respuesta(texto_peticion: str, status: int, tipo_contenido: str, body: bytes):
@@ -273,7 +275,7 @@ def analizar_respuesta(texto_peticion: str, status: int, tipo_contenido: str, bo
         hallazgos.append(_h("fuga_secreto", 5, m.group(0)))
 
     if "html" in tipo_contenido:
-        for payload in SCRIPT_EN_PETICION.findall(_decodificar(texto_peticion)):
+        for payload in SCRIPT_EN_PETICION.findall(_decodificar(texto_peticion[:60000])):
             if isinstance(payload, str) and len(payload) > 8 and payload in texto:
                 hallazgos.append(_h("xss_reflejado", 6, payload))
                 break

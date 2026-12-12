@@ -36,7 +36,7 @@ ID_GIGANTE = re.compile(r"/\d{10,}(?=/|$)")
 
 # Inyección SQL "fuerte": la única que cuenta cuando aparece en el texto libre del formulario.
 SQLI_FUERTE = re.compile(
-    r"union(\s|/\*.*?\*/)+(all\s+)?select|information_schema|sleep\s*\(\s*\d|benchmark\s*\("
+    r"union(\s|/\*[^*]*\*/)+(all\s+)?select|information_schema|sleep\s*\(\s*\d|benchmark\s*\("
     r"|;\s*(drop|delete|insert|update)\s|\bor\s+1\s*=\s*1|'\s*(or|and)\s+'[^']*'\s*=\s*'",
     re.I | re.S,
 )
