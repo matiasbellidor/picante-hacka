@@ -78,3 +78,18 @@ No se corrió (no había Docker disponible en este entorno). Pendiente si alguie
 - **Causa:** Flask por defecto firma la sesión en una cookie del lado del **cliente**; no había una lista de sesiones válidas en el servidor. `session.clear()` en el logout solo le decía al navegador que mande una cookie vacía en la próxima respuesta, pero no invalidaba la cookie anterior si alguien la había guardado antes.
 - **Por qué importaba:** si un atacante robaba la cookie de sesión (red wifi insegura, XSS en otro sitio, malware, back/forward del navegador en una compu compartida), el logout del usuario legítimo no lo expulsaba.
 - **Arreglo:** Juan lo corrigió en el commit `95ceaf8` agregando `ver_sesion` en `usuarios` (un contador que se incrementa al cerrar sesión; la cookie vieja deja de coincidir). Prueba agregada: `tests/test_auditoria.py::test_logout_anula_la_cookie_copiada`.
+
+## Ronda 3 (PLAN_MATIAS_3.md): última pasada antes del ataque de Faraday (14-17 hs)
+
+Repetí a mano, contra el `main` actual (después de los merges de la ronda 2), las pruebas de `GUIA_PRUEBAS.md` §2 sobre catálogo, búsqueda, detalle y reseñas:
+
+| Qué probé | Qué pasó | ¿Falla? |
+|---|---|---|
+| Búsqueda con `'` (comilla sola) | 200, sin error | No |
+| Búsqueda con `<script>alert(1)</script>` | No aparece sin escapar en la respuesta | No |
+| Detalle con id inexistente (`/producto/999999`) | 404 | No |
+| Detalle con id con letras (`/producto/abc`) | 404 | No |
+| Detalle con `../` en el id (`/producto/../etc/passwd`) | 404 | No |
+| Publicar reseña sin estar logueado | 400 (rechazado) | No |
+
+**Sin hallazgos nuevos.** También confirmé que `tests/test_faraday.py` sigue colectando (`no tests ran`, no error) y que `flask --app tienda ataques --resumen` sigue funcionando — listos para usar en cuanto Faraday entregue resultados a las 17 hs.
