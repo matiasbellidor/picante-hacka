@@ -45,6 +45,23 @@ Pruebas hechas a mano (vía scripts contra `http://127.0.0.1:5000`, nuestra tien
 
 No se corrió (no había Docker disponible en este entorno). Pendiente si alguien del equipo lo tiene.
 
+## Tarea 4 (PLAN_MATIAS_2.md): más research con las guías de `security-skills/`
+
+| Tema | Guía | Qué revisé | Qué encontré |
+|---|---|---|---|
+| Autenticación: largo mínimo de contraseña | `CheatSheetSeries/cheatsheets/Authentication_Cheat_Sheet.md` | `tienda/auth.py` y `tienda/registro.py` piden entre 8 y 128 caracteres | **Hallazgo C** (ver abajo): sin MFA, la guía (citando NIST SP800-63B) recomienda mínimo **15** caracteres, no 8. No es un bug, es una sugerencia de endurecimiento. |
+| Entropía de secretos y sesión | `CheatSheetSeries/cheatsheets/Session_Management_Cheat_Sheet.md` (sesión necesita ≥ 64 bits de entropía) | `SECRET_KEY`, `PAGO_SECRETO` (`secrets.token_hex(32)` = 256 bits) y el token CSRF (`secrets.token_urlsafe(32)` = 256 bits) en `tienda/__init__.py` y `tienda/seguridad.py` | No. Muy por encima del mínimo. |
+| Fijación de sesión (session fixation) | `Session_Management_Cheat_Sheet.md` | `iniciar_sesion()` en `seguridad.py` hace `session.clear()` antes de loguear | No. Se regenera la sesión en cada login, como pide la guía. |
+| Inyección SQL en los módulos nuevos | `PayloadsAllTheThings/SQL Injection/` | `grep` de `execute(f"`, `execute(.*%s`, concatenación con `+` en los 10 archivos de `tienda/*.py` | No. Los dos únicos `+` que aparecen son aritmética numérica dentro del SQL (`stock + ?`, `ver_sesion + 1`), con el valor igual como parámetro `?`. Ningún texto de usuario se pega al SQL. |
+| Subida de archivos: búsqueda de bypasses conocidos | `PayloadsAllTheThings/Upload Insecure Files/` | Case-sensitivity de extensión, polyglots, doble extensión (`imagen.php.png`) contra `admin.py` | No probé un polyglot real, pero `_validar_imagen` revisa extensión **y** bytes mágicos del contenido, y el nombre final lo genera el servidor (`secrets.token_hex(16)`), nunca el nombre subido: un `imagen.php.png` se guardaría igual con un nombre al azar y extensión `.png`, así que no se podría ejecutar. Sin hallazgo nuevo. |
+
+## Hallazgo C (sugerencia, no corregido): contraseña mínima de 8 caracteres sin MFA
+
+- **Qué leí:** `Authentication_Cheat_Sheet.md`, sección "Implement Proper Password Strength Controls": citando NIST SP800-63B, si la app **no** tiene autenticación de 2 factores, una contraseña de menos de **15** caracteres se considera débil (con MFA, 8 alcanza).
+- **Qué tiene la tienda:** `tienda/auth.py` y `tienda/registro.py` piden entre 8 y 128 caracteres, y no hay MFA.
+- **Por qué lo anoto y no lo arreglo:** `auth.py` no es mi archivo (lo lleva Juan) y es un cambio de política, no un bug — subirlo sin avisar podría romper cuentas de prueba del equipo que ya usan claves de 8-10 caracteres.
+- **Sugerencia:** si da el tiempo, subir el mínimo a 12-15 caracteres (documentar el cambio, porque invalidaría contraseñas de prueba ya creadas con 8), o agregar un segundo factor simple (TOTP) y dejar 8 como está. No es bloqueante para los 10 requisitos funcionales.
+
 ---
 
 ## Hallazgo A (gravedad baja): id de producto gigante daba error 500 — **CORREGIDO**
