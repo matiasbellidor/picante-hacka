@@ -129,6 +129,6 @@ arrancar_portero() {
         export PORTERO_REAL="http://$HOST:$PUERTO_REAL" PORTERO_COPIA="http://$HOST:$PUERTO_COPIA" \
                PORTERO_PROXIES=1 PORTERO_LISTA_BLANCA="$PORTERO_LISTA_BLANCA" \
                PORTERO_DECISIONES="$DIR_NUEVO/decisiones.jsonl" PORTERO_MEMORIA="$DIR_NUEVO/marcadas.db"
-        arrancar "$1" "$APP" "$2" "portero.portero:crear_app()" --threads 16
+        arrancar "$1" "$APP" "$2" "portero.portero:crear_app()" --config "$APP/portero/gunicorn_portero.py" --threads 16
     )
 }

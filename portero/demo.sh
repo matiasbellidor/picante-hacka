@@ -100,7 +100,7 @@ DATABASE="$TMP/real.db" SECRET_KEY="$(azar)" REGISTRO_ARCHIVO="$TMP/real.jsonl" 
     "${GUNICORN[@]}" --bind "$HOST:$P_REAL" "tienda:create_app()" >"$TMP/real.log" 2>&1 &
 PIDS+=($!)
 PORTERO_REAL="http://$HOST:$P_REAL" PORTERO_COPIA="http://$HOST:$P_COPIA" PORTERO_DECISIONES="$DECISIONES" \
-    "${GUNICORN[@]}" --threads 16 --bind "$HOST:$P_PORTERO" "portero.portero:crear_app()" >"$TMP/portero.log" 2>&1 &
+    "${GUNICORN[@]}" --config "$REPO/portero/gunicorn_portero.py" --threads 16 --bind "$HOST:$P_PORTERO" "portero.portero:crear_app()" >"$TMP/portero.log" 2>&1 &
 PIDS+=($!)
 
 esperar() {
