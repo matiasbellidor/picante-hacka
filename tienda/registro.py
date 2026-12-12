@@ -4,7 +4,8 @@ Qué hace:
 - Anota cada petición en un archivo JSON lines (una línea por petición).
 - Etiqueta cada petición con las reglas del Vigía (reglas_vigia.py).
 - Rutas trampa (/.env, /.git/config...): solo anotan y responden el 404 normal.
-- Comando `flask --app tienda ataques`: resumen para leer después del ataque.
+- Comando `flask --app tienda ataques`: resumen para leer después del ataque
+  (`--resumen` para la versión corta, `--desde HH:MM` para filtrar por hora).
 
 Reglas de seguridad:
 - Nunca se guardan contraseñas, CSRF, tarjetas, cookies ni el header Authorization.
@@ -259,11 +260,144 @@ def _fila(e):
     return texto
 
 
+def _hora_larga(hora):
+    """'2026-12-12T14:02:11-03:00' -> '2026-12-12 14:02:11'."""
+    return (hora or "?")[:19].replace("T", " ")
+
+
+LOCALES = {"127.0.0.1", "::1"}
+
+
+def _origen(e):
+    """IP para agrupar. Si la tienda corre detrás de un túnel sin PROXIES, todas llegan
+    como 127.0.0.1: en ese caso se usa la primera IP de X-Forwarded-For, marcada con *."""
+    ip = e.get("ip") or "?"
+    if ip in LOCALES and e.get("xff"):
+        return e["xff"].split(",")[0].strip()[:45] + "*"
+    return ip
+
+
+def _es_500(e):
+    return "error_servidor" in _tipos(e) or (isinstance(e.get("status"), int) and e["status"] >= 500)
+
+
+def _desde(entradas, desde):
+    """Deja solo las peticiones desde una hora. Acepta 'HH:MM' (del último día del registro)
+    o 'AAAA-MM-DD HH:MM'. Devuelve (entradas filtradas, texto del corte)."""
+    texto = desde.strip().replace("T", " ")
+    if re.fullmatch(r"\d{1,2}:\d{2}", texto):
+        hora, minuto = texto.split(":")
+        fecha = (entradas[-1].get("hora") or "")[:10]
+        corte = f"{fecha} {int(hora):02d}:{minuto}"
+    elif re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}", texto):
+        fecha, hm = texto.split(" ")
+        hora, minuto = hm.split(":")
+        corte = f"{fecha} {int(hora):02d}:{minuto}"
+    else:
+        raise click.BadParameter("usá HH:MM (ej. 14:00) o 'AAAA-MM-DD HH:MM'.", param_hint="--desde")
+    # Las horas del registro son ISO y del mismo servidor: comparar el texto alcanza.
+    return [e for e in entradas if _hora_larga(e.get("hora"))[:16] >= corte], corte
+
+
+def _resumen(archivo, entradas, corte):
+    """Resumen corto para leer en la terminal y mostrar como evidencia."""
+    linea = "=" * 72
+    marcadas = [e for e in entradas if e.get("etiquetas")]
+    click.echo(linea)
+    click.echo("  RESUMEN DE ATAQUES A LA TIENDA")
+    click.echo(linea)
+    click.echo(f"Archivo:   {archivo}")
+    if corte:
+        click.echo(f"Filtro:    solo peticiones desde {corte}")
+    if not entradas:
+        click.echo("\nNo hay peticiones en ese período.")
+        return
+    click.echo(f"Período:   {_hora_larga(entradas[0].get('hora'))}  ->  {_hora_larga(entradas[-1].get('hora'))}")
+    porcentaje = 100 * len(marcadas) / len(entradas)
+    click.echo("")
+    click.echo(f"Peticiones totales ..................... {len(entradas):>7}")
+    click.echo(f"Con etiqueta de ataque ................. {len(marcadas):>7}  ({porcentaje:.1f} %)")
+    click.echo(f"IPs distintas .......................... {len({_origen(e) for e in entradas}):>7}")
+    click.echo(f"IPs que atacaron ....................... {len({_origen(e) for e in marcadas}):>7}")
+    if marcadas:
+        click.echo(f"Primer ataque .......................... {_hora_larga(marcadas[0].get('hora'))}")
+        click.echo(f"Último ataque .......................... {_hora_larga(marcadas[-1].get('hora'))}")
+    else:
+        click.echo("Primer / último ataque ................. (no hubo ataques)")
+
+    # Por etiqueta (cada petición cuenta una vez por etiqueta).
+    conteo = Counter(t for e in marcadas for t in _tipos(e))
+    click.echo(f"\n--- Ataques por etiqueta {'-' * 47}")
+    if not conteo:
+        click.echo("  (ninguno)")
+    else:
+        click.echo(f"  {'cantidad':>8}  {'etiqueta':<16} {'gravedad':<9} qué es")
+        for tipo, n in conteo.most_common():
+            info = CATALOGO.get(tipo, {})
+            click.echo(f"  {n:>8}  {tipo:<16} {info.get('gravedad', '-'):<9} {info.get('nombre', '')}")
+
+    # Top 10 IPs atacantes: por cantidad de peticiones marcadas.
+    por_ip = defaultdict(lambda: {"ataques": 0, "puntos": 0, "tipos": Counter()})
+    for e in marcadas:
+        datos = por_ip[_origen(e)]
+        datos["ataques"] += 1
+        datos["puntos"] += e.get("puntos", 0) or 0
+        datos["tipos"].update(_tipos(e))
+    click.echo(f"\n--- Top 10 IPs atacantes {'-' * 47}")
+    if not por_ip:
+        click.echo("  (ninguna)")
+    else:
+        click.echo(f"  {'#':>2}  {'IP':<22} {'ataques':>7} {'puntos':>7}  etiquetas")
+        top_ips = sorted(por_ip.items(), key=lambda x: (-x[1]["ataques"], -x[1]["puntos"], x[0]))[:10]
+        for n, (ip, d) in enumerate(top_ips, 1):
+            tipos = ", ".join(f"{t} x{c}" for t, c in d["tipos"].most_common())
+            click.echo(f"  {n:>2}  {ip:<22} {d['ataques']:>7} {d['puntos']:>7}  {tipos}")
+
+    # Top 10 rutas atacadas (sin la query, para agrupar).
+    por_ruta = defaultdict(lambda: {"ataques": 0, "tipos": Counter()})
+    for e in marcadas:
+        datos = por_ruta[e.get("ruta") or "?"]
+        datos["ataques"] += 1
+        datos["tipos"].update(_tipos(e))
+    click.echo(f"\n--- Top 10 rutas atacadas {'-' * 46}")
+    if not por_ruta:
+        click.echo("  (ninguna)")
+    else:
+        click.echo(f"  {'#':>2}  {'ataques':>7}  {'ruta':<40} etiquetas")
+        top_rutas = sorted(por_ruta.items(), key=lambda x: (-x[1]["ataques"], x[0]))[:10]
+        for n, (ruta, d) in enumerate(top_rutas, 1):
+            tipos = ", ".join(t for t, _ in d["tipos"].most_common())
+            click.echo(f"  {n:>2}  {d['ataques']:>7}  {ruta[:40]:<40} {tipos}")
+
+    # Errores 500: lo más urgente, la tienda se rompió.
+    errores = [e for e in entradas if _es_500(e)]
+    click.echo(f"\n--- Errores 500 (error_servidor): {len(errores)} {'-' * max(3, 36 - len(str(len(errores))))}")
+    if not errores:
+        click.echo("  (ninguno)")
+    else:
+        por_lugar = defaultdict(list)
+        for e in errores:
+            por_lugar[(e.get("metodo", "?"), e.get("ruta", "?"))].append(e)
+        click.echo(f"  {'veces':>5}  {'método':<6} {'ruta':<40} última vez")
+        for (metodo, ruta), lista in sorted(por_lugar.items(), key=lambda x: -len(x[1])):
+            click.echo(f"  {len(lista):>5}  {metodo:<6} {ruta[:40]:<40} {_hora_larga(lista[-1].get('hora'))}")
+        click.echo("  Detalle de los últimos 10:")
+        for e in errores[-10:]:
+            click.echo(_fila(e))
+    click.echo("\n" + linea)
+    if any(_origen(e).endswith("*") for e in entradas):
+        click.echo("* IP sacada de X-Forwarded-For: la tienda la recibió como 127.0.0.1 (túnel/proxy")
+        click.echo("  sin PROXIES=1). Puede ser falsa, pero sirve para separar atacantes.")
+    click.echo("Ver todo lo que hizo una IP:  flask --app tienda ataques --ip <IP>")
+
+
 @click.command("ataques")
 @click.option("--archivo", default=None, help="Archivo de registro (por defecto el de la tienda).")
 @click.option("--ultimas", default=20, show_default=True, help="Cuántas peticiones con etiqueta mostrar.")
 @click.option("--ip", default=None, help="Mostrar solo las peticiones de esta IP (todas, con o sin etiqueta).")
-def ataques_comando(archivo, ultimas, ip):
+@click.option("--resumen", is_flag=True, help="Resumen corto: totales, etiquetas, top IPs, top rutas, errores 500.")
+@click.option("--desde", default=None, help="Solo peticiones desde esta hora: HH:MM (ej. 14:00) o 'AAAA-MM-DD HH:MM'.")
+def ataques_comando(archivo, ultimas, ip, resumen, desde):
     """Resumen de ataques a partir del registro de peticiones."""
     archivo = archivo or current_app.config["REGISTRO_ARCHIVO"]
     entradas = _leer(archivo)
@@ -271,8 +405,22 @@ def ataques_comando(archivo, ultimas, ip):
         click.echo(f"No hay peticiones registradas en {archivo}.")
         return
 
+    corte = None
+    if desde:
+        entradas, corte = _desde(entradas, desde)
+
+    if resumen:
+        _resumen(archivo, entradas, corte)
+        return
+
+    if not entradas:
+        click.echo(f"No hay peticiones desde {corte} en {archivo}.")
+        return
+
     if ip:
-        propias = [e for e in entradas if e.get("ip") == ip]
+        ip = ip.rstrip("*")
+        # También encuentra la IP del X-Forwarded-For cuando la tienda la vio como 127.0.0.1.
+        propias = [e for e in entradas if e.get("ip") == ip or _origen(e).rstrip("*") == ip]
         click.echo(f"Peticiones de {ip}: {len(propias)} (se muestran las últimas {ultimas})\n")
         for e in propias[-ultimas:]:
             click.echo(_fila(e))
