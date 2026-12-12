@@ -1,6 +1,6 @@
 """Funciones 2 y 3: catálogo con búsqueda y detalle de producto.
 
-Versión mínima de la base. La completa Persona 2 (ver PLAN_V1.md).
+Versión mínima de la base. La completa Matías (ver PLAN_V1.md).
 """
 
 from flask import Blueprint, abort, render_template, request

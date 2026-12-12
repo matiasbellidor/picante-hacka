@@ -1,4 +1,4 @@
-"""Función 9: reseñas. A COMPLETAR por Persona 2 (ver PLAN_V1.md).
+"""Función 9: reseñas. A COMPLETAR por Matías (ver PLAN_V1.md).
 
 Ya funciona lo mínimo: un cliente logueado publica una reseña y se ve en el detalle.
 Reglas: texto escapado en la plantilla (nunca |safe), largo máximo, solo logueados.

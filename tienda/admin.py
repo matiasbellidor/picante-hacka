@@ -1,4 +1,4 @@
-"""Función 10: panel de administración. A COMPLETAR por Persona 3 (ver PLAN_V1.md).
+"""Función 10: panel de administración. A COMPLETAR por Cami (ver PLAN_V1.md).
 
 Ya está protegido: TODAS las rutas usan @admin_requerido (el rol se revisa en el servidor).
 Falta: alta, edición y borrado de productos con imagen, y cambiar precios.

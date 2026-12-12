@@ -1,4 +1,4 @@
-"""Función 8: perfil con dirección de envío. A COMPLETAR por Persona 3 (ver PLAN_V1.md).
+"""Función 8: perfil con dirección de envío. A COMPLETAR por Cami (ver PLAN_V1.md).
 
 Ya funciona lo mínimo: ver y editar nombre y dirección.
 Reglas: solo se aceptan los campos de la lista blanca (nunca rol ni email).

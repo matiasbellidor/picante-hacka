@@ -8,23 +8,23 @@
 
 | Quién | Parte | Qué hace | Sus archivos |
 |---|---|---|---|
-| **Persona 1** | 50 % | La base del proyecto: estructura, base de datos, sesiones, protección de formularios y plantilla base. Además las funciones **1** (registro, login, logout), **4** (carrito), **5** (cupón), **6** (checkout y pago) y **7** (mis pedidos). | `tienda/__init__.py`, `db.py`, `seguridad.py`, `auth.py`, `carrito.py`, `pedidos.py` |
-| **Persona 2** | 25 % | Funciones **2** (catálogo y búsqueda), **3** (detalle de producto) y **9** (reseñas). Cargar 10 productos con imagen. | `tienda/catalogo.py`, `resenas.py` y sus plantillas |
-| **Persona 3** | 25 % | Funciones **8** (perfil con dirección) y **10** (panel de admin). Publicar la tienda online. | `tienda/perfil.py`, `admin.py` y sus plantillas |
+| **Persona 1 (Juan)** | 50 % | La base del proyecto: estructura, base de datos, sesiones, protección de formularios y plantilla base. Además las funciones **1** (registro, login, logout), **4** (carrito), **5** (cupón), **6** (checkout y pago) y **7** (mis pedidos). | `tienda/__init__.py`, `db.py`, `seguridad.py`, `auth.py`, `carrito.py`, `pedidos.py` |
+| **Persona 2 (Matías)** | 25 % | Funciones **2** (catálogo y búsqueda), **3** (detalle de producto) y **9** (reseñas). Cargar 10 productos con imagen. | `tienda/catalogo.py`, `resenas.py` y sus plantillas |
+| **Persona 3 (Cami)** | 25 % | Funciones **8** (perfil con dirección) y **10** (panel de admin). Publicar la tienda online. | `tienda/perfil.py`, `admin.py` y sus plantillas |
 
 La numeración es la del archivo `Requisitos`.
 
 ## Orden
 
-1. **Persona 1 sube la base que arranca.** Trae una versión mínima del catálogo y páginas "en construcción" para reseñas, perfil y admin.
-2. **Persona 2 y Persona 3** bajan la base y completan sus archivos.
+1. **Juan sube la base que arranca (ya está).** Trae una versión mínima del catálogo y páginas "en construcción" para reseñas, perfil y admin.
+2. **Matías y Cami** bajan la base y completan sus archivos.
 3. Mientras esperan la base, le preguntan a un mentor **qué pasarela de pago usar y dónde se publica**. La primera versión usa una pasarela simulada.
 4. Al final, recorrer la lista de "usuario normal" de [REAPER_IMMUNE.md](REAPER_IMMUNE.md), sección 5.
 
 ## Reglas para no pisarnos
 
 - Cada uno toca **solo sus archivos**.
-- La base (`db.py`, `seguridad.py`, plantilla base) la cambia solo Persona 1. Si alguien necesita una tabla o una columna nueva, avisa.
+- La base (`db.py`, `seguridad.py`, plantilla base) la cambia solo Juan. Si alguien necesita una tabla o una columna nueva, avisa.
 - Commits chicos y seguidos. Hacer `git pull` antes de empezar.
 
 ## Reglas de seguridad para todos
