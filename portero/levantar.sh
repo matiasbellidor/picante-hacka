@@ -63,11 +63,13 @@ PROXIES=1 \
     "${GUNICORN[@]}" --bind "$HOST:$PUERTO_REAL" "tienda:create_app()" &
 PIDS+=($!)
 
-# 3) Portero adelante de las dos.
+# 3) Portero adelante de las dos. Usa su propia configuración de gunicorn (no le cree a
+#    headers X-Forwarded-* de nadie y corta conexiones lentas): ver gunicorn_portero.py.
 PORTERO_REAL="http://$HOST:$PUERTO_REAL" \
 PORTERO_COPIA="http://$HOST:$PUERTO_COPIA" \
 PORTERO_MEMORIA="${PORTERO_MEMORIA-$CARPETA/marcadas.db}" \
-    "${GUNICORN[@]}" --threads 16 --bind "$HOST:$PUERTO_PORTERO" "portero.portero:crear_app()" &
+    "${GUNICORN[@]}" --config "$CARPETA/gunicorn_portero.py" --threads 16 \
+    --bind "$HOST:$PUERTO_PORTERO" "portero.portero:crear_app()" &
 PIDS+=($!)
 
 echo "Listo:"

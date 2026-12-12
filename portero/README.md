@@ -44,6 +44,7 @@ Para no desviar a un cliente por error:
 | `publicar.sh`, `volver_atras.sh`, `marcas.sh` | Ponerlo adelante de la tienda online sin cambiar el link, volver atrás y manejar IPs marcadas. Ver `PUBLICAR.md` |
 | `memoria.py` | Guarda las IPs marcadas (con motivo y hora) para que sobrevivan a un reinicio |
 | `estado.py` | Panel en la terminal: `python -m portero.estado [--seguir]` |
+| `gunicorn_portero.py` | Configuración de gunicorn del portero: no le cree a headers `X-Forwarded-*` y corta conexiones lentas |
 | `decisiones.jsonl` | Una línea por visita: IP, ruta, etiquetas, destino (sin contraseñas). Se crea al usarlo |
 | `copia.jsonl` | Registro de la tienda copia (lo que hizo el atacante). Se crea al usarlo |
 | `copia.db` | Base de la copia (datos falsos). Se crea al usarlo |
@@ -71,6 +72,7 @@ Variables útiles:
 | `PORTERO_TIMEOUT` | Segundos máximos de espera a la tienda (por defecto 10) |
 | `PORTERO_MEMORIA` | Archivo de IPs marcadas (`levantar.sh`: `portero/marcadas.db`; vacío = solo en RAM) |
 | `PORTERO_MEMORIA_MAX` | Cuántas IPs recordar como máximo (por defecto 50.000) |
+| `PORTERO_LECTURA` | Segundos máximos de espera a que el visitante mande más datos (por defecto 10) |
 
 ## Demo (salida real)
 
@@ -134,6 +136,10 @@ hashes, datos de otro usuario) y que el texto del ataque no vuelve sin escapar.
 - la lista blanca nunca se desvía; un `X-Forwarded-For` falso no sirve para esquivar;
 - copia caída → error genérico 502, y la real no recibe nada;
 - el reenvío conserva método, ruta, query, cuerpo, headers y varias cookies.
+
+`tests/test_portero_seguridad.py` (fallas del propio portero): headers de esquema/IP falsos,
+`SCRIPT_NAME` que escondía la ruta trampa, URL absoluta y métodos raros (no es proxy abierto),
+redirects que filtraban el puerto interno o un Host falso, cuerpo cortado o lento y slowloris.
 
 ## Cuidado
 
