@@ -151,6 +151,10 @@ def _linea(respuesta, estado):
         "puntos": sum(e["puntos"] for e in etiquetas),
     }
     # Detrás de un proxy, remote_addr es el proxy: se guarda también X-Forwarded-For (puede ser falso).
+    # Avisos de negocio que deja la tienda para leer después (ej. pago cobrado sin pedido).
+    aviso = g.get("registro_aviso")
+    if aviso:
+        entrada["aviso"] = aviso
     xff = request.headers.get("X-Forwarded-For")
     if xff:
         entrada["xff"] = xff[:100]

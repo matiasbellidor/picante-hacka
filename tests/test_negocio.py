@@ -113,3 +113,29 @@ def test_el_freno_es_por_cuenta(app, cliente_a, cliente_b):
     for _ in range(3):
         post(cliente_b, f"/pedidos/{_pedir_todos_los_termos(cliente_b)}/cancelar")
     assert _pedir_todos_los_termos(cliente_a) is not None
+
+
+# --- 5. Pago aprobado que llega tarde --------------------------------------------------
+
+def test_pago_tardio_queda_anotado_para_devolver(app, cliente_b, tmp_path):
+    import json
+
+    from conftest import comprar
+    from tienda.pedidos import firmar
+
+    archivo = tmp_path / "registro.jsonl"
+    app.config["REGISTRO_ARCHIVO"] = str(archivo)
+    app.extensions["registro"]["archivo"] = str(archivo)
+
+    pedido_id = comprar(cliente_b, app)
+    total = consultar(app, "SELECT total FROM pedidos WHERE id = ?", (pedido_id,))[0]["total"]
+    ejecutar(app, "UPDATE pedidos SET creado = datetime('now', '-16 minutes') WHERE id = ?", (pedido_id,))
+    cuerpo = json.dumps({"pedido_id": pedido_id, "monto": total, "estado": "aprobado"}).encode()
+    with app.app_context():
+        firma = firmar(cuerpo)
+    respuesta = app.test_client().post("/pedidos/webhook-pago", data=cuerpo, headers={"X-Firma": firma})
+
+    assert respuesta.status_code == 400
+    lineas = [json.loads(linea) for linea in archivo.read_text().splitlines()]
+    avisos = [linea["aviso"] for linea in lineas if "aviso" in linea]
+    assert avisos == [{"tipo": "cobrado_sin_pedido", "pedido_id": pedido_id, "monto": total, "accion": "devolver"}]

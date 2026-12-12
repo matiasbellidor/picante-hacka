@@ -13,7 +13,7 @@ import hashlib
 import hmac
 import json
 
-from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 
 from .carrito import UNIDADES_MAX_PEDIDO, calcular_totales, cupon_valido, items_del_carrito
 from .db import get_db
@@ -245,7 +245,23 @@ def procesar_aviso_pago(cuerpo: bytes, firma: str) -> bool:
         (pedido_id, monto, limite),
     )
     db.commit()
+    if cambio.rowcount != 1:
+        _avisar_pago_sin_pedido(db, pedido_id, monto)
     return cambio.rowcount == 1
+
+
+def _avisar_pago_sin_pedido(db, pedido_id, monto):
+    """La pasarela cobró (firma válida, aprobado) pero el pedido ya estaba cancelado o vencido.
+
+    No se reabre el pedido (su stock ya se liberó), pero queda anotado en el registro
+    y en el log para devolverle la plata al cliente.
+    """
+    pedido = db.execute("SELECT estado, total FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+    if pedido is None or pedido["estado"] != "cancelada":
+        return
+    aviso = {"tipo": "cobrado_sin_pedido", "pedido_id": pedido_id, "monto": monto, "accion": "devolver"}
+    g.registro_aviso = aviso
+    current_app.logger.warning("Pago cobrado sin pedido, hay que devolverlo: %s", aviso)
 
 
 @bp.route("/webhook-pago", methods=["POST"])
