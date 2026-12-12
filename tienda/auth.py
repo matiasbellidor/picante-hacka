@@ -19,6 +19,9 @@ from .seguridad import (
 bp = Blueprint("auth", __name__)
 
 EMAIL_VALIDO = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
+# Largo máximo de un email (estándar). Se corta antes de usarlo en los contadores
+# de intentos: si no, cada email gigante quedaría guardado en la memoria del servidor.
+EMAIL_MAX = 254
 # Hash falso para que el login tarde lo mismo exista o no el email.
 HASH_FALSO = generate_password_hash("contraseña-que-no-existe")
 
@@ -61,13 +64,13 @@ def registro():
             abort(429)
         anotar_fallo(clave_registro)
 
-        email = request.form.get("email", "").strip().lower()
+        email = request.form.get("email", "").strip().lower()[:EMAIL_MAX + 1]
         clave = request.form.get("clave", "")
         nombre = texto_limpio(request.form.get("nombre"), 80)
 
         if nombre is None:
             flash("El nombre tiene caracteres no permitidos.")
-        elif not EMAIL_VALIDO.match(email):
+        elif len(email) > EMAIL_MAX or not EMAIL_VALIDO.match(email):
             flash("El email no es válido.")
         elif len(clave) < 8 or len(clave) > 128:
             flash("La contraseña debe tener entre 8 y 128 caracteres.")
@@ -92,7 +95,7 @@ def registro():
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
+        email = request.form.get("email", "").strip().lower()[:EMAIL_MAX + 1]
         clave = request.form.get("clave", "")
         clave_ip = f"ip:{request.remote_addr}"
         clave_cuenta = f"cuenta:{email}"

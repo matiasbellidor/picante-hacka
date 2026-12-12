@@ -2,6 +2,7 @@
 
 import hmac
 import secrets
+import threading
 import time
 import unicodedata
 from collections import defaultdict, deque
@@ -120,23 +121,46 @@ def _revisar_csrf():
 # --- Límite de intentos -----------------------------------------------------
 
 _intentos = defaultdict(deque)
+# Varios threads atienden pedidos a la vez: el contador se toca con candado.
+_candado = threading.Lock()
+# Cada tanto se borran las claves sin fallos recientes. Sin esto el diccionario crece
+# con cada email distinto que se prueba y un atacante llena la memoria del servidor.
+VENTANA_MAXIMA = 3600  # la ventana más larga que se usa (registro: 1 hora)
+LIMPIAR_CADA = 60
+_ultima_limpieza = [0.0]
+
+
+def _limpiar_viejas(ahora):
+    if ahora - _ultima_limpieza[0] < LIMPIAR_CADA:
+        return
+    _ultima_limpieza[0] = ahora
+    for clave in [c for c, cola in _intentos.items() if not cola or ahora - cola[-1] > VENTANA_MAXIMA]:
+        del _intentos[clave]
 
 
 def demasiados_intentos(clave, maximo=5, ventana=300):
     """True si `clave` tuvo `maximo` fallos en los últimos `ventana` segundos."""
     ahora = time.time()
-    cola = _intentos[clave]
-    while cola and ahora - cola[0] > ventana:
-        cola.popleft()
-    return len(cola) >= maximo
+    with _candado:
+        # .get y no [clave]: solo consultar no crea una entrada nueva en memoria.
+        cola = _intentos.get(clave)
+        if not cola:
+            return False
+        while cola and ahora - cola[0] > ventana:
+            cola.popleft()
+        return len(cola) >= maximo
 
 
 def anotar_fallo(clave):
-    _intentos[clave].append(time.time())
+    ahora = time.time()
+    with _candado:
+        _limpiar_viejas(ahora)
+        _intentos[clave].append(ahora)
 
 
 def limpiar_fallos(clave):
-    _intentos.pop(clave, None)
+    with _candado:
+        _intentos.pop(clave, None)
 
 
 # --- Headers de seguridad ---------------------------------------------------
