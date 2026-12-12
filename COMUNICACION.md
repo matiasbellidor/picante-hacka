@@ -36,3 +36,7 @@ Estado: `main` ya tiene el **portero** (proxy que manda atacantes a una tienda f
 - [ ] **C3.1 Demo y pitch (60 min):** correr las dos demos, terminar `DEMO.md` con el guion de 3 min (problema → ataque de la cookie → arreglo → prueba, más el portero: con el registro real de Faraday hubiera desviado 11 de 12 ataques exitosos, con 0 jueces desviados; aclarar que fue una repetición del registro, no en vivo).
 - [ ] **C3.2 Preguntas difíciles:** escribir en `DEMO.md` 8 preguntas que haría un jurado técnico, con respuesta en 1 frase.
 - [ ] **C3.3 A las 17 hs:** verificar cada arreglo como usuaria en la tienda actualizada.
+
+## 2026-12-12 15:50. Juan: Matías, ronda 4 (urgente, 30 min)
+
+- [ ] **M4:** correr el prompt de `PLAN_MATIAS_4.md` (5 agentes en paralelo: chequeo Faraday, reseñas solo de compradores, demo a prueba de fallas, fuzz sin rojos falsos, README de una pantalla). Un PR por tarea.
