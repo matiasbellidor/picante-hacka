@@ -12,6 +12,9 @@ from .seguridad import login_requerido, usuario_actual
 bp = Blueprint("carrito", __name__, url_prefix="/carrito")
 
 CANTIDAD_MAXIMA = 20
+# Tope de unidades en total (sumando todos los productos) en el carrito y en un pedido.
+# Sin esto, un cliente retiene en un solo pedido todo el stock de varios productos.
+UNIDADES_MAX_PEDIDO = 20
 
 
 def leer_cantidad(valor):
@@ -20,6 +23,15 @@ def leer_cantidad(valor):
     except (TypeError, ValueError):
         return None
     return cantidad if 1 <= cantidad <= CANTIDAD_MAXIMA else None
+
+
+def unidades_en_carrito(usuario_id, sin_producto=None):
+    """Unidades en el carrito, sin contar `sin_producto` (el que se está cambiando)."""
+    fila = get_db().execute(
+        "SELECT COALESCE(SUM(cantidad), 0) AS total FROM carrito_items WHERE usuario_id = ? AND producto_id IS NOT ?",
+        (usuario_id, sin_producto),
+    ).fetchone()
+    return fila["total"]
 
 
 def items_del_carrito(usuario_id):
@@ -89,6 +101,9 @@ def agregar():
     if nueva > min(producto["stock"], CANTIDAD_MAXIMA):
         flash("No hay stock suficiente.")
         return redirect(url_for("catalogo.detalle", producto_id=producto["id"]))
+    if unidades_en_carrito(usuario["id"], producto["id"]) + nueva > UNIDADES_MAX_PEDIDO:
+        flash(f"El carrito puede tener hasta {UNIDADES_MAX_PEDIDO} unidades en total.")
+        return redirect(url_for("carrito.ver"))
 
     db.execute(
         "INSERT INTO carrito_items (usuario_id, producto_id, cantidad) VALUES (?, ?, ?) "
@@ -109,6 +124,8 @@ def actualizar(producto_id):
     producto = db.execute("SELECT stock FROM productos WHERE id = ?", (producto_id,)).fetchone()
     if cantidad is None or producto is None or cantidad > producto["stock"]:
         flash("Cantidad inválida o sin stock.")
+    elif unidades_en_carrito(usuario["id"], producto_id) + cantidad > UNIDADES_MAX_PEDIDO:
+        flash(f"El carrito puede tener hasta {UNIDADES_MAX_PEDIDO} unidades en total.")
     else:
         # Solo toca el carrito del usuario logueado.
         db.execute(

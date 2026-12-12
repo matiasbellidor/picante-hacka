@@ -514,7 +514,11 @@ def test_ninguna_respuesta_filtra_hashes_ni_trazas(app, cliente_a, cliente_b, ad
 
 # === Admin CRUD =====================================================================
 
-PNG_MINIMO = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+# PNG real de 2x2 píxeles (la tienda revisa el principio Y el final del archivo).
+PNG_MINIMO = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a73000000164944415478"
+    "9c63943b21c7c0c0c0c4c0c0c0c0c000000c5a01088dc933e70000000049454e44ae426082"
+)
 
 
 def _form_producto(nombre="Producto nuevo", precio="1234,50", stock="5", archivo=None):

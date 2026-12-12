@@ -4,7 +4,10 @@ TODAS las rutas usan @admin_requerido: el rol se revisa en el servidor en cada p
 Un admin da de alta, edita, cambia precios y da de baja productos (con imagen), y ve todos los pedidos.
 
 Reglas para las imágenes:
-- Solo jpg, png o webp: se revisa la extensión Y los primeros bytes del archivo (bytes mágicos).
+- Solo jpg, png o webp: se revisa la extensión, los primeros bytes (bytes mágicos) Y el
+  final del archivo (JPEG termina en FF D9, PNG en el bloque IEND, WEBP mide lo que dice).
+- SVG/XML nunca: ni por extensión ni por contenido. Tampoco se acepta un archivo que traiga
+  HTML o script adentro (ej. un JPEG con <script> pegado: hallazgos #10, #15 y #16 de Faraday).
 - Nombre nuevo al azar (secrets.token_hex), nunca el nombre que manda el usuario.
 - Se guardan en current_app.config["CARPETA_SUBIDAS"]. El tamaño máximo ya está limitado a 3 MB.
 
@@ -83,15 +86,36 @@ def _leer_formulario(formulario):
     }
 
 
+# Texto que nunca va dentro de una imagen: si aparece, el archivo es (o esconde) HTML/SVG/script.
+CONTENIDO_PROHIBIDO = (b"<script", b"<svg", b"<?xml", b"<html", b"<!doctype", b"<?php", b"javascript:")
+# Último bloque de todo PNG: largo 0 + "IEND" + su CRC fijo.
+PNG_FINAL = b"\x00\x00\x00\x00IEND\xaeB`\x82"
+
+
 def _contenido_coincide(extension, datos):
-    """Revisa que los primeros bytes del archivo correspondan al formato de la extensión."""
+    """Revisa el principio Y el final del archivo según el formato de la extensión.
+
+    Solo mirar los primeros bytes deja pasar archivos con cualquier cosa pegada atrás.
+    """
     if extension == ".jpg":
-        return datos[:3] == b"\xff\xd8\xff"
+        return datos[:3] == b"\xff\xd8\xff" and datos[-2:] == b"\xff\xd9"
     if extension == ".png":
-        return datos[:8] == b"\x89PNG\r\n\x1a\n"
+        return datos[:8] == b"\x89PNG\r\n\x1a\n" and len(datos) > 20 and datos[-12:] == PNG_FINAL
     if extension == ".webp":
-        return len(datos) >= 12 and datos[:4] == b"RIFF" and datos[8:12] == b"WEBP"
+        # El encabezado RIFF dice cuánto mide el archivo: no puede sobrar ni faltar nada.
+        return (
+            len(datos) >= 12
+            and datos[:4] == b"RIFF"
+            and datos[8:12] == b"WEBP"
+            and int.from_bytes(datos[4:8], "little") + 8 == len(datos)
+        )
     return False
+
+
+def _trae_codigo(datos):
+    """True si el archivo tiene adentro algo de HTML, SVG o script (en cualquier parte)."""
+    minusculas = datos.lower()
+    return any(prohibido in minusculas for prohibido in CONTENIDO_PROHIBIDO)
 
 
 def _validar_imagen(archivo):
@@ -104,7 +128,7 @@ def _validar_imagen(archivo):
     datos = archivo.read()
     if not datos:
         raise DatoInvalido("El archivo de imagen está vacío.")
-    if not _contenido_coincide(extension, datos):
+    if not _contenido_coincide(extension, datos) or _trae_codigo(datos):
         raise DatoInvalido("El archivo no es una imagen válida del tipo indicado.")
     return extension, datos
 

@@ -5,7 +5,8 @@
   válida y el monto coincide. La página de "gracias" no cambia nada.
 - Cada cliente ve solo sus pedidos: WHERE id = ? AND usuario_id = ?.
 - Un pedido sin pagar retiene stock solo 15 minutos: después se cancela solo,
-  devuelve el stock y libera el cupón. Cada cliente tiene a lo sumo 1 pedido pendiente.
+  devuelve el stock y libera el cupón. Cada cliente tiene a lo sumo 1 pedido pendiente,
+  de hasta UNIDADES_MAX_PEDIDO unidades. Un pedido vencido no se puede pagar.
 """
 
 import hashlib
@@ -14,7 +15,7 @@ import json
 
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
 
-from .carrito import calcular_totales, cupon_valido, items_del_carrito
+from .carrito import UNIDADES_MAX_PEDIDO, calcular_totales, cupon_valido, items_del_carrito
 from .db import get_db
 from .seguridad import login_requerido, usuario_actual
 
@@ -114,6 +115,11 @@ def checkout():
     if not items:
         flash("El carrito está vacío.")
         return redirect(url_for("carrito.ver"))
+    # Tope de unidades por pedido: un cliente no puede llevarse (ni retener sin pagar)
+    # todo el stock de varios productos en un solo pedido.
+    if sum(item["cantidad"] for item in items) > UNIDADES_MAX_PEDIDO:
+        flash(f"Un pedido puede tener hasta {UNIDADES_MAX_PEDIDO} unidades en total.")
+        return redirect(url_for("carrito.ver"))
 
     cupon = cupon_valido(session.get("cupon"), usuario["id"])
     subtotal, descuento, total = calcular_totales(items, cupon)
@@ -208,12 +214,18 @@ def procesar_aviso_pago(cuerpo: bytes, firma: str) -> bool:
         return False
     if estado != "aprobado":
         return False
+    # Un pedido vencido no se puede pagar: primero se cancelan los vencidos (vuelve el
+    # stock). Así el vencimiento vale en TODAS las rutas que confirman un pago, no solo
+    # en las que listan pedidos (hallazgos #2, #3, #7, #8 y #11 de Faraday).
+    liberar_vencidos()
     db = get_db()
-    # Solo pasa de pendiente a pagada, y solo si el monto es exactamente el total.
+    limite = f"-{int(current_app.config['PEDIDO_VENCE_MINUTOS'])} minutes"
+    # Solo pasa de pendiente a pagada, si el monto es exactamente el total y si no venció
+    # (se repite la fecha acá por si venció justo entre la línea de arriba y esta).
     cambio = db.execute(
         "UPDATE pedidos SET estado = 'pagada', pagado = CURRENT_TIMESTAMP "
-        "WHERE id = ? AND estado = 'pendiente' AND total = ?",
-        (pedido_id, monto),
+        "WHERE id = ? AND estado = 'pendiente' AND total = ? AND creado > datetime('now', ?)",
+        (pedido_id, monto, limite),
     )
     db.commit()
     return cambio.rowcount == 1
