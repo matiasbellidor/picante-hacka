@@ -306,3 +306,31 @@ Esto hay que arreglarlo en el código, sí o sí:
 - Pasarse de los 3 minutos.
 
 **Si sobra tiempo:** un registro de peticiones dentro de la tienda (qué IP, qué ruta, qué mandó) permite mostrar en la demo cómo fue el ataque real. Es más seguro que un proxy aparte, porque no agrega nada nuevo online.
+
+---
+
+## 10. Machine learning: ¿conviene hoy?
+
+**No como bloqueo en vivo.** No suma puntos, agrega algo más para escanear y no ve las fallas de lógica.
+
+| Opción | Qué detecta | Riesgo |
+|---|---|---|
+| Reglas simples | Inyección SQL, XSS y path traversal obvios | Puede marcar reseñas legítimas |
+| [libinjection](https://github.com/libinjection/libinjection) | Inyección SQL y XSS, mirando la estructura del texto | La versión para Python es vieja |
+| Clasificador propio | Ataques parecidos a los del dataset de entrenamiento | Se lleva horas y puede romper login o pago |
+| Modelo de lenguaje, fuera de línea | Fallas de permisos y de lógica, revisando el código | Da falsos positivos: hay que verificar a mano |
+
+**Por qué no:**
+
+- Los números de precisión altos engañan: los datasets públicos son viejos o sintéticos.
+- Se esquiva disfrazando el ataque ([WAF-A-MoLE](https://arxiv.org/abs/2001.01952)).
+- Un pedido con id ajeno, precio cambiado o cupón repetido tiene forma normal. Ningún clasificador lo ve.
+
+**Dónde la IA sí suma hoy:**
+
+- Revisar el código buscando una clase de falla por vez.
+- A las 17 hs: explicar el reporte de Faraday y proponer arreglos, que se verifican a mano.
+
+**Si igual quieren ML:** entrenarlo aparte y que solo puntúe el registro, sin bloquear nunca. Dataset para empezar: [HttpParamsDataset](https://github.com/Morzeux/HttpParamsDataset).
+
+Más ideas, tomadas de otros dos proyectos: [REAPER_IMMUNE.md](REAPER_IMMUNE.md). La idea para vender: [PITCH.md](PITCH.md).
