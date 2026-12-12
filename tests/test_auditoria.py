@@ -393,3 +393,42 @@ def test_registro_rechaza_emails_de_mas_de_254(app):
     # Control: un email normal se sigue registrando y entra.
     registrar(cliente, "normal@prueba.test")
     assert logueado(cliente)
+
+
+# === 14. Las reglas de comportamiento del registro no llenan la memoria ============
+
+def test_comportamiento_borra_ips_y_rutas_viejas(monkeypatch):
+    """Un escáner pide miles de rutas distintas con número (/x1/1, /x2/1...) y desde
+    muchas IPs: cada una quedaba guardada para siempre en las reglas de comportamiento
+    y la memoria del servidor subía sin parar."""
+    from tienda import reglas_vigia
+
+    ahora = [1_000_000.0]
+    monkeypatch.setattr(reglas_vigia.time, "time", lambda: ahora[0])
+    c = reglas_vigia.Comportamiento()
+    for i in range(500):
+        c.analizar(f"10.0.{i // 250}.{i % 250}", "POST", f"/r{i}/1/" + "b" * 3000, 401)
+    assert len(c.ids_vistos) == 500 and len(c.peticiones) == 500
+    # Las rutas se guardan recortadas, no de 3 KB cada una.
+    assert max(len(base) for _ip, base in c.ids_vistos) <= c.MAX_RUTA_BASE
+    # Pasado un rato sin actividad, la próxima petición borra todo lo viejo.
+    ahora[0] += 120
+    c.analizar("10.9.9.9", "GET", "/", 200)
+    assert list(c.peticiones) == ["10.9.9.9"]
+    assert not c.ids_vistos and not c.logins_fallidos and not c.avisado
+
+
+def test_comportamiento_sigue_detectando_despues_de_limpiar(monkeypatch):
+    from tienda import reglas_vigia
+
+    ahora = [1_000_000.0]
+    monkeypatch.setattr(reglas_vigia.time, "time", lambda: ahora[0])
+    c = reglas_vigia.Comportamiento()
+    c.analizar("1.1.1.1", "GET", "/", 200)
+    ahora[0] += 120  # fuerza una limpieza en el próximo pedido
+    tipos = []
+    for i in range(1, 7):
+        tipos += [h["tipo"] for h in c.analizar("2.2.2.2", "GET", f"/pedidos/{i}", 200)]
+        tipos += [h["tipo"] for h in c.analizar("2.2.2.2", "POST", "/login", 401)]
+        ahora[0] += 1
+    assert "idor" in tipos and "fuerza_bruta" in tipos
