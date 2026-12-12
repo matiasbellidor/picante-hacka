@@ -27,15 +27,15 @@ Durante el ataque real, la tienda anota cada petición. Cada ataque de Faraday s
 
 ## Por qué es mejor
 
-Comparación con dos proyectos de otra hackathon que parten de la misma idea de la copia ([detalle](REAPER_IMMUNE.md)):
+Comparación con el enfoque típico: un guardia en la puerta (proxy o WAF) que bloquea o desvía al atacante.
 
-| | Reaper | Immune | Vacuna |
-|---|---|---|---|
-| Cuándo actúa | Cuando llega el atacante | Cuando llega el atacante | **Antes** |
-| ¿Ve fallas de lógica? (precio, cupón, pedidos ajenos) | No | No | **Sí** |
-| ¿Evita el primer golpe? | No, lo dicen ellos | Solo si marca el pedido como sospechoso | **Sí, en lo que se probó** |
-| Qué agrega online | Proxy, copia y panel | Gateway y clon | **Nada** |
-| ¿Comprueba el arreglo? | Lo propone; decide una persona | Sí, con 5 validaciones | **Sí: ataque falla y compra normal pasa** |
+| | Guardia en la puerta (proxy/WAF típico) | Nuestra idea (Vacuna) |
+|---|---|---|
+| Cuándo actúa | Cuando llega el atacante | **Antes** |
+| ¿Ve fallas de lógica? (precio, cupón, pedidos ajenos) | No | **Sí** |
+| ¿Evita el primer golpe? | Solo si marca el pedido como sospechoso | **Sí, en lo que se probó** |
+| Qué agrega online | Un proxy o WAF delante de la tienda | **Nada** |
+| ¿Comprueba el arreglo? | No arregla el código: bloquea o desvía | **Sí: ataque falla y compra normal pasa** |
 
 ## Preguntas difíciles
 
@@ -55,4 +55,4 @@ La primera versión, cerca de una hora, con la tienda ya funcionando.
 
 - **Todavía no está construido.** No hay números propios para mostrar.
 - Solo encuentra lo que probamos.
-- No engaña al atacante en vivo, como hacen Reaper e Immune.
+- No engaña al atacante en vivo, como hace un proxy que lo desvía a una copia.

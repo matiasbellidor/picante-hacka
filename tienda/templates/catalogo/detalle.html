@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block titulo %}{{ producto['nombre'] }}{% endblock %}
 {% block contenido %}
+<p><a href="{{ url_for('catalogo.inicio') }}">&larr; Volver al catálogo</a></p>
 <div class="detalle">
   <img src="{{ url_for('static', filename=producto['imagen']) }}" alt="{{ producto['nombre'] }}">
   <div>
     <h1>{{ producto['nombre'] }}</h1>
     <p>{{ producto['descripcion'] }}</p>
     <p class="precio">{{ producto['precio_centavos'] | plata }}</p>
-    <p>Stock: {{ producto['stock'] }}</p>
+    <p>Stock: {% if producto['stock'] > 0 %}{{ producto['stock'] }} unidades{% else %}sin stock{% endif %}</p>
     {% if usuario_actual() and producto['stock'] > 0 %}
     <form method="post" action="{{ url_for('carrito.agregar') }}">
       {{ csrf_input() }}
@@ -20,15 +21,32 @@
     {% else %}<p>Sin stock.</p>{% endif %}
   </div>
 </div>
+
 <h2>Reseñas</h2>
 {% for r in resenas %}
-  <div class="resena"><strong>{{ r['nombre'] or 'Cliente' }}</strong> <small>{{ r['creado'] }}</small><p>{{ r['texto'] }}</p></div>
+  <div class="resena">
+    <strong>{{ r['nombre'] or 'Cliente' }}</strong> <small>{{ r['creado'] }}</small>
+    <p>{{ r['texto'] }}</p>
+    {% if usuario_id is not none and r['usuario_id'] == usuario_id %}
+    <form method="post" action="{{ url_for('resenas.borrar', resena_id=r['id']) }}" class="enlinea">
+      {{ csrf_input() }}
+      <button>Borrar mi reseña</button>
+    </form>
+    {% endif %}
+  </div>
 {% else %}<p>Todavía no hay reseñas.</p>{% endfor %}
+
 {% if usuario_actual() %}
-<form method="post" action="{{ url_for('resenas.publicar', producto_id=producto['id']) }}">
-  {{ csrf_input() }}
-  <label>Tu reseña <textarea name="texto" required maxlength="1000"></textarea></label>
-  <button>Publicar</button>
-</form>
+  {% if ya_reseno %}
+  <p>Ya publicaste tu reseña de este producto.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('resenas.publicar', producto_id=producto['id']) }}">
+    {{ csrf_input() }}
+    <label>Tu reseña <textarea name="texto" required minlength="1" maxlength="1000"></textarea></label>
+    <button>Publicar</button>
+  </form>
+  {% endif %}
+{% else %}
+<p><a href="{{ url_for('auth.login', siguiente=request.path) }}">Ingresá</a> para dejar una reseña.</p>
 {% endif %}
 {% endblock %}

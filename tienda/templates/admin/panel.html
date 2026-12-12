@@ -2,15 +2,45 @@
 {% block titulo %}Admin{% endblock %}
 {% block contenido %}
 <h1>Panel de administración</h1>
-<p><em>A completar: alta, edición y borrado de productos con imagen (Cami).</em></p>
+
 <h2>Productos</h2>
+<p><a href="{{ url_for('admin.nuevo_producto') }}">+ Dar de alta un producto</a></p>
+<p><small>"Borrar" da de baja el producto: deja de verse en la tienda y no se puede comprar,
+pero se conserva para no perder el historial de pedidos y reseñas que lo usan.
+Se puede reactivar cuando quieras.</small></p>
 <table>
-  <tr><th>Id</th><th>Nombre</th><th>Precio</th><th>Stock</th><th>Activo</th></tr>
-  {% for p in productos %}<tr><td>{{ p['id'] }}</td><td>{{ p['nombre'] }}</td><td>{{ p['precio_centavos'] | plata }}</td><td>{{ p['stock'] }}</td><td>{{ 'sí' if p['activo'] else 'no' }}</td></tr>{% endfor %}
+  <tr><th>Id</th><th>Imagen</th><th>Nombre</th><th>Precio</th><th>Stock</th><th>Estado</th><th>Acciones</th></tr>
+  {% for p in productos %}
+  <tr>
+    <td>{{ p['id'] }}</td>
+    <td><img src="{{ url_for('static', filename=p['imagen']) }}" alt="{{ p['nombre'] }}" width="48" height="48"></td>
+    <td>{{ p['nombre'] }}</td>
+    <td>{{ p['precio_centavos'] | plata }}</td>
+    <td>{{ p['stock'] }}</td>
+    <td>{{ 'Activo' if p['activo'] else 'Dado de baja' }}</td>
+    <td>
+      <a href="{{ url_for('admin.editar_producto', producto_id=p['id']) }}">Editar / cambiar precio</a>
+      {% if p['activo'] %}
+      <form method="post" action="{{ url_for('admin.baja_producto', producto_id=p['id']) }}" class="enlinea">
+        {{ csrf_input() }}<button>Borrar (dar de baja)</button>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('admin.reactivar_producto', producto_id=p['id']) }}" class="enlinea">
+        {{ csrf_input() }}<button>Reactivar</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
 </table>
+
 <h2>Todos los pedidos</h2>
 <table>
-  <tr><th>N.º</th><th>Cliente</th><th>Estado</th><th>Total</th><th>Fecha</th></tr>
-  {% for p in pedidos %}<tr><td>{{ p['id'] }}</td><td>{{ p['email'] }}</td><td>{{ p['estado'] }}</td><td>{{ p['total'] | plata }}</td><td>{{ p['creado'] }}</td></tr>{% endfor %}
+  <tr><th>N.º</th><th>Cliente</th><th>Estado</th><th>Total</th><th>Dirección de envío</th><th>Fecha</th></tr>
+  {% for p in pedidos %}
+  <tr><td>{{ p['id'] }}</td><td>{{ p['email'] }}</td><td>{{ p['estado'] }}</td><td>{{ p['total'] | plata }}</td><td>{{ p['direccion_envio'] }}</td><td>{{ p['creado'] }}</td></tr>
+  {% else %}
+  <tr><td colspan="6">Todavía no hay pedidos.</td></tr>
+  {% endfor %}
 </table>
 {% endblock %}

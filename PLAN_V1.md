@@ -19,7 +19,7 @@ La numeración es la del archivo `Requisitos`.
 1. **Juan sube la base que arranca (ya está).** Trae una versión mínima del catálogo y páginas "en construcción" para reseñas, perfil y admin.
 2. **Matías y Cami** bajan la base y completan sus archivos.
 3. Mientras esperan la base, le preguntan a un mentor **qué pasarela de pago usar y dónde se publica**. La primera versión usa una pasarela simulada.
-4. Al final, recorrer la lista de "usuario normal" de [REAPER_IMMUNE.md](REAPER_IMMUNE.md), sección 5.
+4. Al final, recorrer la lista de "usuario normal" de [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md), sección 3.
 
 ## Reglas para no pisarnos
 

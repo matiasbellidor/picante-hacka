@@ -1,0 +1,33 @@
+# Nada de esto entra en la imagen.
+.git
+.gitignore
+.venv
+venv
+.env
+.env.*
+instance/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+__pycache__/
+**/__pycache__/
+*.pyc
+vigia/
+tienda/static/subidas/*
+
+# Documentos de investigación y del equipo (no hacen falta para correr la tienda).
+*.md
+!README.md
+*.pdf
+Requisitos
+
+# Archivos de despliegue que no se usan dentro de la imagen.
+Dockerfile
+.dockerignore
+Procfile
+
+# Material de referencia del equipo, no se usa para correr la tienda.
+security-skills/
+tests/
+.gitmodules

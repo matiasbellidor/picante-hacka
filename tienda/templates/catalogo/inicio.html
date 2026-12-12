@@ -2,17 +2,29 @@
 {% block titulo %}Catálogo{% endblock %}
 {% block contenido %}
 <h1>Catálogo</h1>
-<form method="get" class="busqueda">
-  <input name="q" value="{{ busqueda }}" placeholder="Buscar productos" maxlength="100">
+<form method="get" action="{{ url_for('catalogo.inicio') }}" class="busqueda">
+  <label>Buscar <input name="q" value="{{ busqueda }}" placeholder="Buscar productos" maxlength="100"></label>
+  <label>Precio mínimo ($) <input name="min" value="{{ minimo }}" inputmode="decimal" placeholder="0" maxlength="12"></label>
+  <label>Precio máximo ($) <input name="max" value="{{ maximo }}" inputmode="decimal" placeholder="sin límite" maxlength="12"></label>
+  <label>Ordenar por
+    <select name="orden">
+      {% for clave, texto in ordenes %}
+      <option value="{{ clave }}"{% if clave == orden %} selected{% endif %}>{{ texto }}</option>
+      {% endfor %}
+    </select>
+  </label>
   <button>Buscar</button>
+  {% if hay_filtros %}<a href="{{ url_for('catalogo.inicio') }}">Limpiar filtros</a>{% endif %}
 </form>
 {% if busqueda %}<p>Resultados para: <strong>{{ busqueda }}</strong></p>{% endif %}
+<p>{{ productos | length }} producto{{ '' if productos | length == 1 else 's' }}.</p>
 <div class="grilla">
   {% for p in productos %}
   <a class="tarjeta" href="{{ url_for('catalogo.detalle', producto_id=p['id']) }}">
     <img src="{{ url_for('static', filename=p['imagen']) }}" alt="{{ p['nombre'] }}">
     <strong>{{ p['nombre'] }}</strong>
     <span>{{ p['precio_centavos'] | plata }}</span>
+    <small>{% if p['stock'] > 0 %}Stock: {{ p['stock'] }}{% else %}Sin stock{% endif %}</small>
   </a>
   {% else %}
   <p>No hay productos que coincidan.</p>

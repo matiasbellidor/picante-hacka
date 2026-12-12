@@ -33,10 +33,11 @@ def create_app():
         PAGO_SIMULADO=os.environ.get("PAGO_SIMULADO", "1") == "1",
     )
 
-    from . import db, seguridad
+    from . import db, registro, seguridad
 
     db.init_app(app)
     seguridad.init_app(app)
+    registro.init_app(app)
 
     from . import admin, auth, carrito, catalogo, pedidos, perfil, resenas
 

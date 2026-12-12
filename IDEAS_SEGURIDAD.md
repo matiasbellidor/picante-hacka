@@ -244,7 +244,7 @@ Links: [firewall de Vercel](https://vercel.com/docs/vercel-firewall/vercel-waf),
 |---|---|---|
 | Thinkst Canary / [Canarytokens](https://github.com/thinkst/canarytokens) | Equipos señuelo y datos trampa (claves falsas, links, documentos) | Red, datos |
 | Zscaler Deception | Apps web y VPN falsas | Red, web |
-| SentinelOne, Proofpoint, Acalvio | Credenciales y cuentas falsas | Identidad, equipos |
+| Proofpoint, Acalvio | Credenciales y cuentas falsas | Identidad, equipos |
 | CounterCraft, Tracebit | Copia falsa del entorno; API o login falso | Web, nube |
 | Cloudflare AI Labyrinth | Links invisibles a páginas falsas | Web |
 | Akamai, Radware | Contenido falso para bots | Web |
@@ -333,4 +333,4 @@ Esto hay que arreglarlo en el código, sí o sí:
 
 **Si igual quieren ML:** entrenarlo aparte y que solo puntúe el registro, sin bloquear nunca. Dataset para empezar: [HttpParamsDataset](https://github.com/Morzeux/HttpParamsDataset).
 
-Más ideas, tomadas de otros dos proyectos: [REAPER_IMMUNE.md](REAPER_IMMUNE.md). La idea para vender: [PITCH.md](PITCH.md).
+Listas de pruebas y guion de la demo: [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md). La idea para vender: [PITCH.md](PITCH.md).

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Editar producto' if producto else 'Nuevo producto' }}{% endblock %}
+{% block contenido %}
+<h1>{{ 'Editar producto' if producto else 'Nuevo producto' }}</h1>
+<p><a href="{{ url_for('admin.panel') }}">Volver al panel</a></p>
+{% if producto %}
+<p><img src="{{ url_for('static', filename=producto['imagen']) }}" alt="{{ producto['nombre'] }}" width="160" height="160"></p>
+{% if not producto['activo'] %}<p class="aviso">Este producto está dado de baja: no se ve en la tienda.</p>{% endif %}
+{% endif %}
+<form method="post" enctype="multipart/form-data"
+      action="{{ url_for('admin.editar_producto', producto_id=producto['id']) if producto else url_for('admin.nuevo_producto') }}">
+  {{ csrf_input() }}
+  <label>Nombre <input name="nombre" value="{{ valores.get('nombre', '') }}" required maxlength="120"></label>
+  <label>Descripción <textarea name="descripcion" maxlength="1000">{{ valores.get('descripcion', '') }}</textarea></label>
+  <label>Precio en pesos (hasta 2 decimales, ej.: 4500,50)
+    <input name="precio" value="{{ valores.get('precio', '') }}" required inputmode="decimal" maxlength="13"
+           pattern="[0-9]{1,9}([.,][0-9]{1,2})?"></label>
+  <label>Stock <input type="number" name="stock" value="{{ valores.get('stock', '') }}" required min="0" max="1000000" step="1"></label>
+  <label>Imagen (JPG, PNG o WEBP, máximo 3 MB){% if producto %} — dejala vacía para mantener la actual{% endif %}
+    <input type="file" name="imagen" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"{% if not producto %} required{% endif %}></label>
+  <button>{{ 'Guardar cambios' if producto else 'Dar de alta' }}</button>
+</form>
+{% endblock %}

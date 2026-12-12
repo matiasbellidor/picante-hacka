@@ -49,13 +49,13 @@ Se puede preguntar a un mentor o mirar la web de Faraday.
 
 - Cómo grabar la pantalla.
 - Cómo correr la tienda en la compu sin internet.
-- Leer el guion de 3 minutos en [REAPER_IMMUNE.md](REAPER_IMMUNE.md), sección 8.
+- Leer el guion de 3 minutos en [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md), sección 6.
 
 ---
 
 ## Si sobra tiempo (cualquiera de los dos)
 
-Recorrer a mano la lista de auto-ataque de [REAPER_IMMUNE.md](REAPER_IMMUNE.md), sección 4, sobre las funciones que ya estén hechas. Anotar qué falla.
+Recorrer a mano la lista de auto-ataque de [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md), sección 2, sobre las funciones que ya estén hechas. Anotar qué falla.
 
 ---
 

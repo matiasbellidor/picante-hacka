@@ -1,6 +1,7 @@
 """Función 1: registro, login y logout."""
 
 import re
+from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -17,8 +18,19 @@ HASH_FALSO = generate_password_hash("contraseña-que-no-existe")
 
 def _destino_seguro(destino):
     """Solo redirige a rutas internas (evita redirecciones a otros sitios)."""
-    if destino and destino.startswith("/") and not destino.startswith("//") and "\\" not in destino:
-        return destino
+    # Rechaza espacios y caracteres de control: el navegador los borra y
+    # "/\t/evil.com" termina siendo "//evil.com" (otro sitio).
+    if (
+        destino
+        and destino.isprintable()
+        and not any(c.isspace() for c in destino)
+        and destino.startswith("/")
+        and not destino.startswith("//")
+        and "\\" not in destino
+    ):
+        partes = urlsplit(destino)
+        if not partes.scheme and not partes.netloc:
+            return destino
     return url_for("catalogo.inicio")
 
 

@@ -30,7 +30,7 @@ Nunca usar `--debug` en producción.
 ## Documentos del equipo
 
 - [PLAN_V1.md](PLAN_V1.md): quién hace qué y las reglas de seguridad.
-- [REAPER_IMMUNE.md](REAPER_IMMUNE.md): listas de auto-ataque y de usuario normal, y guion de la demo.
+- [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md): listas de auto-ataque y de usuario normal, y guion de la demo.
 - [IDEAS_SEGURIDAD.md](IDEAS_SEGURIDAD.md): toda la investigación.
 - [PITCH.md](PITCH.md): la idea para vender.
 - [SECURITY.md](SECURITY.md): recursos de seguridad (submódulos) para pentestear la tienda.

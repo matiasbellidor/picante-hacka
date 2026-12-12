@@ -3,3 +3,4 @@ instance/
 *.db
 .venv/
 .env
+.pytest_cache/
