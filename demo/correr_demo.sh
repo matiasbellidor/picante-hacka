@@ -8,13 +8,34 @@
 #
 # Uso:  bash demo/correr_demo.sh
 # Variables opcionales:
-#   VENV      venv con flask y gunicorn (por defecto .venv del repo)
-#   DEMO_TMP  carpeta para los archivos temporales (por defecto una nueva con mktemp)
+#   VENV              venv con flask y gunicorn (por defecto .venv del repo)
+#   DEMO_TMP          carpeta para los archivos temporales (por defecto una nueva con mktemp)
+#   DEMO_PUERTO_VIEJO puerto de la tienda vieja (por defecto 18901)
+#   DEMO_PUERTO_NUEVO puerto de la tienda actual (por defecto 18902)
+#   DEMO_SIN_PAUSA=1  no pausa entre pasos (para correr sin interacción, ej. CI)
 set -euo pipefail
 
 COMMIT_VIEJO="9c4fb63"
-PUERTO_VIEJO=18901
-PUERTO_NUEVO=18902
+PUERTO_VIEJO="${DEMO_PUERTO_VIEJO:-18901}"
+PUERTO_NUEVO="${DEMO_PUERTO_NUEVO:-18902}"
+
+# Colores ANSI (se desactivan solos si la salida no es una terminal).
+if [[ -t 1 ]]; then
+    ROJO=$'\033[1;31m'
+    VERDE=$'\033[1;32m'
+    SIN_COLOR=$'\033[0m'
+else
+    ROJO=""
+    VERDE=""
+    SIN_COLOR=""
+fi
+
+pausa() {  # pausa MENSAJE
+    if [[ "${DEMO_SIN_PAUSA:-}" == "1" ]]; then
+        return 0
+    fi
+    read -r -p "${1:-Apretá Enter para seguir...}" _ || true
+}
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV="${VENV:-$REPO/.venv}"
@@ -61,7 +82,7 @@ levantar() {  # levantar NOMBRE CARPETA PUERTO
 
 esperar() {  # esperar PUERTO
     for _ in $(seq 1 50); do
-        if curl -s -o /dev/null "http://127.0.0.1:$1/"; then
+        if curl -s --max-time 3 -o /dev/null "http://127.0.0.1:$1/"; then
             return 0
         fi
         sleep 0.2
@@ -77,11 +98,20 @@ levantar actual "$REPO" "$PUERTO_NUEVO"
 esperar "$PUERTO_VIEJO"
 esperar "$PUERTO_NUEVO"
 
+# Resalta VULNERABLE en rojo y PROTEGIDO en verde en la salida del ataque,
+# sin tocar demo/ataque_cookie.py.
+colorear() {
+    sed -E "s/(VULNERABLE)/${ROJO}\1${SIN_COLOR}/g; s/(PROTEGIDO)/${VERDE}\1${SIN_COLOR}/g"
+}
+
+pausa "Apretá Enter para atacar la tienda VIEJA..."
 echo
 echo "############  1) TIENDA VIEJA (antes del arreglo)  ############"
-python3 "$REPO/demo/ataque_cookie.py" "http://127.0.0.1:$PUERTO_VIEJO" || true
+python3 "$REPO/demo/ataque_cookie.py" "http://127.0.0.1:$PUERTO_VIEJO" 2>&1 | colorear || true
 
+pausa "Apretá Enter para atacar la tienda ACTUAL..."
 echo "############  2) TIENDA ACTUAL (con el arreglo)  ############"
-python3 "$REPO/demo/ataque_cookie.py" "http://127.0.0.1:$PUERTO_NUEVO" || true
+python3 "$REPO/demo/ataque_cookie.py" "http://127.0.0.1:$PUERTO_NUEVO" 2>&1 | colorear || true
 
+pausa "Apretá Enter para apagar las tiendas y terminar..."
 echo "Apagando las dos tiendas..."
