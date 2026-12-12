@@ -2,7 +2,7 @@
 
 Resumen de todo lo investigado para el equipo. Está escrito para leerlo rápido.
 
-**Estado:** 14 de 17 temas investigados. Faltan 3: Cloudflare, empresas de trampas (honeypots) y la protección que traen los hostings. Se agregan cuando terminen.
+**Estado:** completo, 17 temas investigados.
 
 **Sobre las fuentes:** la investigación se hizo con agentes de IA buscando en la web. Los repos de GitHub citados se comprobaron (existen). Los datos de precios y de productos comerciales salen de páginas de los propios vendedores y no se revisaron uno por uno. Lo marcado "(sin verificar)" no se confirmó.
 
@@ -52,6 +52,18 @@ Cómo funciona la competencia, según la [página oficial](https://picanthon-cyb
 | 10 | Panel de admin | Revisar el rol **en el servidor, en cada ruta** de admin. Esconder el botón no alcanza. |
 | 10 | Imágenes de productos | Solo jpg, png o webp. Límite de tamaño. Renombrar con un nombre al azar. Nada de esa carpeta se ejecuta. |
 
+### Antes de publicar la tienda
+
+Errores de configuración que un auditor encuentra enseguida:
+
+1. **Claves secretas en el navegador.** En Next.js, todo lo que empieza con `NEXT_PUBLIC_` queda visible en el JavaScript.
+2. **Clave de servicio de la base en el cliente** (en Supabase, `service_role`): se saltea todos los permisos.
+3. **Tablas sin permisos por fila** (RLS en Supabase): cualquiera las lee y escribe con la clave pública.
+4. **Versiones de prueba públicas** (previews): activar la protección de despliegues.
+5. **Base de datos abierta a internet.** Tiene que aceptar conexiones solo desde el servidor.
+6. **Login sin límite de intentos.**
+7. **Sobras online:** borrar despliegues, ramas y servicios que no se usen. Todo lo que esté online se escanea.
+
 ---
 
 ## 3. Qué va a atacar Faraday
@@ -96,8 +108,9 @@ Cuidado: son extras. No suman puntos, pueden romper funciones y también se esca
 | [Aikido Zen](https://github.com/AikidoSec/firewall-node) ([Python](https://github.com/AikidoSec/firewall-python)) | Librería dentro de la app, open source | Inyección SQL y NoSQL, comandos, path traversal, SSRF | Por defecto solo detecta (hay que activar el bloqueo). No cubre XSS ni lógica de negocio. Corre en el mismo proceso: un bug suyo tira la tienda. |
 | [Arcjet](https://docs.arcjet.com/shield/concepts) | Librería + su nube, plan gratis | Rate limit y bots | No mira el cuerpo del pedido. No bloquea el primer pedido sospechoso, solo los siguientes. |
 | AWS CloudFront plan Free + AWS WAF | WAF en la nube delante de la tienda | Reglas OWASP gestionadas, rate limit | Pide cambiar el DNS. Si el servidor sigue accesible directo, el atacante se saltea el WAF. |
-| Cloudflare | *Pendiente de investigación* | | |
-| Protección del hosting (Vercel, Netlify, etc.) | *Pendiente de investigación* | | |
+| Cloudflare plan gratis | Proxy en la nube delante de la tienda | Vulnerabilidades famosas, bots simples, 1 regla de rate limit, contraseñas filtradas en el login | En el plan gratis casi no cubre inyección SQL ni XSS genéricos. Pide dominio propio (cambiar los nameservers). Si el servidor es accesible directo, se saltea. |
+| [Turnstile](https://developers.cloudflare.com/turnstile/plans/) (Cloudflare) | Reemplazo del CAPTCHA, gratis | Bots en login y registro | Funciona sin poner el proxy de Cloudflare. Hay que validarlo también en el servidor. |
+| Firewall de Vercel (plan Hobby) | Viene con el hosting | DDoS, 3 reglas propias (1 de rate limit), protección de bots | No trae reglas OWASP en el plan gratis. Confirmar con los organizadores si se puede frenar al escáner con desafíos. |
 
 **Proxy en el medio vs. protección desde adentro:** el proxy lee el pedido antes de que llegue a la app y adivina, por el texto, si es un ataque. La librería dentro de la app ve además la consulta SQL real que se va a ejecutar, por eso acierta más. Ninguna de las dos reemplaza las consultas con parámetros.
 
@@ -197,11 +210,64 @@ Abusos típicos de una tienda que frenan estas empresas:
 - Cambiar el id para ver pedidos ajenos.
 - Probar tarjetas robadas en el pago.
 
-### Pendiente
+### Cloudflare
 
-- Cloudflare.
-- Empresas de trampas (honeypots y datos trampa).
-- Protección incluida en los hostings.
+- Es un proxy: el visitante habla con Cloudflare, y Cloudflare con el servidor.
+- **WAF:** bloquea pedidos con ataques conocidos. En los planes caros, un modelo les pone puntaje.
+- **Bots:** desafía a los bots simples. Turnstile reemplaza al CAPTCHA.
+- **Rate limit:** frena ráfagas, como la fuerza bruta al login.
+- **Contraseñas filtradas:** avisa si alguien usa en el login una contraseña que ya se filtró.
+- **Lo nuevo (2026, según su blog):** mira el pedido y la respuesta juntos, y puede tapar la respuesta de un ataque que funcionó. "AI Labyrinth" manda a los crawlers de IA a páginas falsas.
+- **Gratis:** reglas básicas, 1 regla de rate limit, reglas propias, Turnstile. **De pago:** reglas completas y OWASP (plan Pro), puntaje con IA y control de bots avanzado (planes empresa).
+
+Links: [WAF por plan](https://developers.cloudflare.com/waf/), [reglas gestionadas](https://developers.cloudflare.com/waf/managed-rules/), [proteger el servidor de origen](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/), [AI Labyrinth](https://blog.cloudflare.com/ai-labyrinth/).
+
+### Protección incluida en los hostings (planes gratis)
+
+| Plataforma | Gratis y automático | Hay que activarlo a mano |
+|---|---|---|
+| Vercel | Anti-DDoS; versiones de prueba con login | 3 reglas de firewall (1 de rate limit), protección de bots, modo ataque. Sin reglas OWASP en el plan gratis |
+| Netlify | Versiones de prueba privadas | 2 reglas por IP o país, 2 rate limits por código. WAF solo en plan empresa |
+| Render | Anti-DDoS | Sin WAF (sin verificar). La base Postgres queda abierta a internet por defecto |
+| Railway | Anti-DDoS básico; base privada | Modo "bajo ataque" (bloquea APIs) |
+| Fly.io | Anti-DDoS básico | Sin WAF (sin verificar) |
+| Supabase | Permisos por fila (RLS) solo en tablas creadas desde el panel | RLS en tablas creadas por SQL |
+| Neon | Conexión cifrada obligatoria | Lista de IPs permitidas solo en plan de pago |
+
+Mejor opción según la investigación: **Vercel plan Hobby, con la base accedida solo desde el servidor.** Igual no frena inyección SQL ni XSS: eso lo resuelve el código.
+
+Links: [firewall de Vercel](https://vercel.com/docs/vercel-firewall/vercel-waf), [protección de despliegues](https://vercel.com/docs/deployment-protection), [variables de entorno en Next.js](https://nextjs.org/docs/app/guides/environment-variables), [claves de Supabase](https://supabase.com/docs/guides/api/api-keys), [asegurar la API de Supabase](https://supabase.com/docs/guides/api/securing-your-api), [Postgres en Render](https://render.com/docs/postgresql-creating-connecting).
+
+### Empresas de trampas (honeypots)
+
+| Empresa | Qué trampa pone | Dónde |
+|---|---|---|
+| Thinkst Canary / [Canarytokens](https://github.com/thinkst/canarytokens) | Equipos señuelo y datos trampa (claves falsas, links, documentos) | Red, datos |
+| Zscaler Deception | Apps web y VPN falsas | Red, web |
+| SentinelOne, Proofpoint, Acalvio | Credenciales y cuentas falsas | Identidad, equipos |
+| CounterCraft, Tracebit | Copia falsa del entorno; API o login falso | Web, nube |
+| Cloudflare AI Labyrinth | Links invisibles a páginas falsas | Web |
+| Akamai, Radware | Contenido falso para bots | Web |
+
+**¿Alguien desvía a una copia falsa, como la idea original?** Akamai y Radware sí, pero contra bots. Clonar la tienda y desviar a personas sospechosas solo aparece en papers y proyectos abiertos, no como producto. Lo que más se usa en producción son los datos y credenciales trampa.
+
+**Trampas de 15 minutos dentro de la tienda:**
+
+- Rutas `/admin-viejo` o `/.env` falsas que registran la IP y avisan.
+- Una ruta trampa en `robots.txt`.
+- Un campo oculto en los formularios: si llega con datos, es un bot.
+- Un usuario trampa: cualquier intento de login con él es un ataque.
+
+Ganancia: aviso temprano, casi sin falsos positivos.
+
+**Riesgos con un auditor mirando:**
+
+- La trampa es código nuevo. Un bug ahí es un hallazgo real.
+- El auditor puede anotarla como exposición. Hay que documentarla y avisar a los jueces.
+- No reemplaza arreglar las fallas.
+- Nunca poner datos reales en una trampa.
+
+Links: [engaño en apps web, OWASP](https://community.owasp.org/controls/WebAppDeception), [OWASP AppSensor](https://owasp.org/www-project-appsensor/), [Canary](https://canary.tools/).
 
 ---
 
