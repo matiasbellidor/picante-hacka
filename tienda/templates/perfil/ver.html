@@ -3,10 +3,41 @@
 {% block contenido %}
 <h1>Mi perfil</h1>
 <p>Email: {{ usuario['email'] }}</p>
-<form method="post">
+
+<form method="post" class="formulario" novalidate>
   {{ csrf_input() }}
-  <label>Nombre <input name="nombre" value="{{ usuario['nombre'] }}" maxlength="80"></label>
-  <label>Dirección de envío <input name="direccion" value="{{ usuario['direccion'] }}" maxlength="200"></label>
-  <button>Guardar</button>
+  <label class="{{ 'con-error' if errores.nombre }}">
+    Nombre (opcional)
+    <input name="nombre" value="{{ datos['nombre'] }}" maxlength="{{ nombre_max }}" autocomplete="name">
+    {% if errores.nombre %}<span class="error-campo">{{ errores.nombre }}</span>{% endif %}
+  </label>
+  <label class="{{ 'con-error' if errores.direccion }}">
+    Dirección de envío
+    <input name="direccion" value="{{ datos['direccion'] }}" maxlength="{{ direccion_max }}"
+           placeholder="Ej.: Av. Corrientes 1234, Piso 3 B, CABA" autocomplete="street-address">
+    {% if errores.direccion %}<span class="error-campo">{{ errores.direccion }}</span>{% endif %}
+    <small class="ayuda">Calle, número, piso y ciudad. Se usa en tus próximos pedidos.</small>
+  </label>
+  <button class="boton-guardar">Guardar cambios</button>
 </form>
+
+{% if usuario['direccion'] %}
+<p class="direccion-actual">Tus pedidos se envían a: <strong>{{ usuario['direccion'] }}</strong></p>
+{% endif %}
+
+{% if ultimos %}
+<h2>Dirección de tus últimos pedidos</h2>
+<p class="ayuda">Los pedidos ya hechos conservan la dirección que tenías al comprar.</p>
+<table>
+  <tr><th>Pedido</th><th>Estado</th><th>Enviado a</th><th>Fecha</th></tr>
+  {% for p in ultimos %}
+  <tr>
+    <td><a href="{{ url_for('pedidos.detalle', pedido_id=p['id']) }}">N.º {{ p['id'] }}</a></td>
+    <td>{{ p['estado'] }}</td>
+    <td>{{ p['direccion_envio'] or '(sin dirección)' }}</td>
+    <td>{{ p['creado'] }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
 {% endblock %}
