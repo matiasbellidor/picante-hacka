@@ -50,5 +50,9 @@ accesslog = "-"
 errorlog = "-"
 loglevel = "info"
 
-# Nota: gunicorn manda siempre el header "Server: gunicorn" y no tiene opción para quitarlo.
-# Si molesta en el escaneo, hay que sacarlo en el proxy de la plataforma (si lo permite).
+# Header "Server": gunicorn no tiene opción para cambiarlo, pero lo lee de la variable
+# gunicorn.http.wsgi.SERVER al armar cada respuesta. Se reemplaza acá para no anunciar
+# el nombre del servidor (la app Flask no puede tocarlo: lo agrega gunicorn después).
+import gunicorn.http.wsgi  # noqa: E402
+
+gunicorn.http.wsgi.SERVER = "tienda"

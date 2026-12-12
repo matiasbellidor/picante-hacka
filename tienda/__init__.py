@@ -54,6 +54,7 @@ def create_app():
     oraculos.init_app(app)
     seguridad.init_app(app)
     registro.init_app(app)
+    __import__("tienda.endurecer").endurecer.registrar(app)
 
     from . import admin, auth, carrito, catalogo, pedidos, perfil, resenas
 
