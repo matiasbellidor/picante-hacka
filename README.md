@@ -30,6 +30,13 @@ SECRET_KEY=algo-largo-y-al-azar PAGO_SECRETO=otro-secreto COOKIE_SEGURA=1 PROXIE
 
 Nunca usar `--debug` en producción.
 
+**Actualizar y verificar la tienda publicada:** ver [DESPLIEGUE.md](DESPLIEGUE.md).
+
+```bash
+scripts/actualizar_produccion.sh                              # publica origin/main y verifica
+python3 scripts/verificar_despliegue.py http://127.0.0.1:8000 # solo verifica (pedidos GET)
+```
+
 | Variable | Para qué |
 |---|---|
 | `SECRET_KEY` | Firma las cookies de sesión. Obligatoria y secreta. |
