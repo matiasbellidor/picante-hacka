@@ -82,14 +82,55 @@ def sin_secretos(pares):
     return [(k, "***" if CAMPO_SENSIBLE.search(k) else v) for k, v in pares]
 
 
+_BORDE_MULTIPART = re.compile(r";\s*boundary=(?:\"([^\"]+)\"|([^;\s]+))", re.I)
+_NOMBRE_PARTE = re.compile(r'name="([^"]*)"', re.I)
+
+
+def _pares_multipart(tipo_contenido, cuerpo):
+    """Campos de texto de un multipart/form-data, como (nombre, valor).
+
+    La tienda (Flask) lee el multipart como request.form igual que un urlencoded, así que
+    el portero tiene que analizarlo igual: si no, un ataque mandado como multipart se cuela
+    a la real sin que nadie lo marque. Las partes que son archivos (tienen filename) se
+    saltean: van a request.files, no al formulario (y ahí no se analiza el contenido)."""
+    borde = _BORDE_MULTIPART.search(tipo_contenido or "")
+    if not borde:
+        return []
+    marca = ("--" + (borde.group(1) or borde.group(2))).encode("latin-1", errors="replace")
+    pares = []
+    for bloque in cuerpo.split(marca):
+        cabeza, sep, valor = bloque.partition(b"\r\n\r\n")
+        if not sep:
+            continue
+        cabecera = cabeza.decode("utf-8", errors="replace")
+        if "filename=" in cabecera.lower():
+            continue   # es un archivo subido, no un campo de formulario
+        nombre = _NOMBRE_PARTE.search(cabecera)
+        if not nombre:
+            continue
+        # El valor termina en el \r\n que precede al siguiente borde.
+        texto = valor[:-2] if valor.endswith(b"\r\n") else valor
+        pares.append((nombre.group(1), texto.decode("utf-8", errors="replace")))
+    return pares
+
+
 def pares_de_formulario(tipo_contenido, cuerpo):
-    """Campos de un formulario urlencoded. Otros tipos de cuerpo: lista vacía."""
-    if not (tipo_contenido or "").lower().startswith("application/x-www-form-urlencoded"):
-        return []
-    try:
-        return parse_qsl(cuerpo.decode("utf-8", errors="replace"), keep_blank_values=True)
-    except ValueError:
-        return []
+    """Campos de un formulario (urlencoded o multipart). Otros tipos de cuerpo: lista vacía.
+
+    La tienda trata los dos como formulario (request.form); el portero también, para que
+    cambiar de urlencoded a multipart no evada la desviación."""
+    tipo = (tipo_contenido or "").lower()
+    if tipo.startswith("application/x-www-form-urlencoded"):
+        try:
+            return parse_qsl(cuerpo.decode("utf-8", errors="replace"), keep_blank_values=True)
+        except ValueError:
+            return []
+    if tipo.startswith("multipart/form-data"):
+        try:
+            return _pares_multipart(tipo_contenido, cuerpo)
+        except Exception:
+            return []
+    return []
 
 
 def _tipos(hallazgos):
