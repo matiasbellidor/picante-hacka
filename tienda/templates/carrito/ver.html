@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block titulo %}Carrito{% endblock %}
+{% block contenido %}
+<h1>Carrito</h1>
+{% if items %}
+<table>
+  <tr><th>Producto</th><th>Precio</th><th>Cantidad</th><th>Subtotal</th><th></th></tr>
+  {% for i in items %}
+  <tr>
+    <td>{{ i['nombre'] }}</td>
+    <td>{{ i['precio_centavos'] | plata }}</td>
+    <td>
+      <form method="post" action="{{ url_for('carrito.actualizar', producto_id=i['id']) }}" class="enlinea">
+        {{ csrf_input() }}
+        <input type="number" name="cantidad" value="{{ i['cantidad'] }}" min="1" max="{{ [i['stock'], 20] | min }}">
+        <button>Cambiar</button>
+      </form>
+    </td>
+    <td>{{ i['subtotal'] | plata }}</td>
+    <td>
+      <form method="post" action="{{ url_for('carrito.quitar', producto_id=i['id']) }}" class="enlinea">
+        {{ csrf_input() }}<button>Quitar</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<p>Subtotal: {{ subtotal | plata }}</p>
+{% if cupon %}
+<p>Cupón {{ cupon['codigo'] }} (-{{ cupon['porcentaje'] }} %): -{{ descuento | plata }}
+  <form method="post" action="{{ url_for('carrito.quitar_cupon') }}" class="enlinea">{{ csrf_input() }}<button>Quitar cupón</button></form></p>
+{% else %}
+<form method="post" action="{{ url_for('carrito.aplicar_cupon') }}">
+  {{ csrf_input() }}
+  <input name="codigo" placeholder="Código de cupón" maxlength="40"><button>Aplicar</button>
+</form>
+{% endif %}
+<p class="precio">Total: {{ total | plata }}</p>
+<form method="post" action="{{ url_for('pedidos.checkout') }}">
+  {{ csrf_input() }}<button>Finalizar compra</button>
+</form>
+{% else %}
+<p>El carrito está vacío. <a href="{{ url_for('catalogo.inicio') }}">Ver productos</a></p>
+{% endif %}
+{% endblock %}

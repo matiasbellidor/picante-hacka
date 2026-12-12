@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Pedido {{ pedido['id'] }}{% endblock %}
+{% block contenido %}
+<h1>Pedido {{ pedido['id'] }}</h1>
+<p>Estado: <strong>{{ pedido['estado'] }}</strong></p>
+<p>Envío a: {{ pedido['direccion_envio'] or '(sin dirección: completala en tu perfil)' }}</p>
+<table>
+  <tr><th>Producto</th><th>Precio</th><th>Cantidad</th></tr>
+  {% for i in items %}<tr><td>{{ i['nombre'] }}</td><td>{{ i['precio_unitario'] | plata }}</td><td>{{ i['cantidad'] }}</td></tr>{% endfor %}
+</table>
+<p>Subtotal: {{ pedido['subtotal'] | plata }} · Descuento: {{ pedido['descuento'] | plata }}</p>
+<p class="precio">Total: {{ pedido['total'] | plata }}</p>
+{% if pedido['estado'] == 'pendiente' %}<p><a href="{{ url_for('pedidos.pagar', pedido_id=pedido['id']) }}">Pagar</a></p>{% endif %}
+{% endblock %}

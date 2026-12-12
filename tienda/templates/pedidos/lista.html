@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Mis pedidos{% endblock %}
+{% block contenido %}
+<h1>Mis pedidos</h1>
+<table>
+  <tr><th>N.º</th><th>Fecha</th><th>Estado</th><th>Total</th></tr>
+  {% for p in pedidos %}
+  <tr><td><a href="{{ url_for('pedidos.detalle', pedido_id=p['id']) }}">{{ p['id'] }}</a></td>
+      <td>{{ p['creado'] }}</td><td>{{ p['estado'] }}</td><td>{{ p['total'] | plata }}</td></tr>
+  {% else %}<tr><td colspan="4">Todavía no hiciste pedidos.</td></tr>{% endfor %}
+</table>
+{% endblock %}

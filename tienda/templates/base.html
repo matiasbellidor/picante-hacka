@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Tienda{% endblock %} · Picante</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+</head>
+<body>
+<header>
+  <a class="marca" href="{{ url_for('catalogo.inicio') }}">Picante</a>
+  <nav>
+    {% set u = usuario_actual() %}
+    {% if u %}
+      <a href="{{ url_for('carrito.ver') }}">Carrito</a>
+      <a href="{{ url_for('pedidos.mis_pedidos') }}">Mis pedidos</a>
+      <a href="{{ url_for('perfil.ver') }}">Perfil</a>
+      {% if u['rol'] == 'admin' %}<a href="{{ url_for('admin.panel') }}">Admin</a>{% endif %}
+      <form method="post" action="{{ url_for('auth.logout') }}" class="enlinea">
+        {{ csrf_input() }}<button>Salir</button>
+      </form>
+    {% else %}
+      <a href="{{ url_for('auth.login') }}">Ingresar</a>
+      <a href="{{ url_for('auth.registro') }}">Crear cuenta</a>
+    {% endif %}
+  </nav>
+</header>
+<main>
+  {% for m in get_flashed_messages() %}<p class="aviso">{{ m }}</p>{% endfor %}
+  {% block contenido %}{% endblock %}
+</main>
+</body>
+</html>

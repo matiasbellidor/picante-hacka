@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Ingresar{% endblock %}
+{% block contenido %}
+<h1>Ingresar</h1>
+<form method="post">
+  {{ csrf_input() }}
+  <label>Email <input type="email" name="email" required maxlength="254"></label>
+  <label>Contraseña <input type="password" name="clave" required maxlength="128"></label>
+  <button>Ingresar</button>
+</form>
+<p>¿No tenés cuenta? <a href="{{ url_for('auth.registro') }}">Creala acá</a>.</p>
+{% endblock %}

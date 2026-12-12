@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Crear cuenta{% endblock %}
+{% block contenido %}
+<h1>Crear cuenta</h1>
+<form method="post">
+  {{ csrf_input() }}
+  <label>Nombre <input name="nombre" maxlength="80"></label>
+  <label>Email <input type="email" name="email" required maxlength="254"></label>
+  <label>Contraseña (mínimo 8) <input type="password" name="clave" required minlength="8" maxlength="128"></label>
+  <button>Crear cuenta</button>
+</form>
+{% endblock %}

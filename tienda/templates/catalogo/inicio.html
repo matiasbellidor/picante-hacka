@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block titulo %}Catálogo{% endblock %}
+{% block contenido %}
+<h1>Catálogo</h1>
+<form method="get" class="busqueda">
+  <input name="q" value="{{ busqueda }}" placeholder="Buscar productos" maxlength="100">
+  <button>Buscar</button>
+</form>
+{% if busqueda %}<p>Resultados para: <strong>{{ busqueda }}</strong></p>{% endif %}
+<div class="grilla">
+  {% for p in productos %}
+  <a class="tarjeta" href="{{ url_for('catalogo.detalle', producto_id=p['id']) }}">
+    <img src="{{ url_for('static', filename=p['imagen']) }}" alt="{{ p['nombre'] }}">
+    <strong>{{ p['nombre'] }}</strong>
+    <span>{{ p['precio_centavos'] | plata }}</span>
+  </a>
+  {% else %}
+  <p>No hay productos que coincidan.</p>
+  {% endfor %}
+</div>
+{% endblock %}

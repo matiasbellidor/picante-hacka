@@ -1,0 +1,21 @@
+body{font-family:system-ui,sans-serif;margin:0;color:#222;background:#fafafa}
+header{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1.5rem;background:#b3261e;color:#fff}
+header a{color:#fff;margin-left:1rem;text-decoration:none}
+.marca{font-weight:700;font-size:1.3rem;margin-left:0}
+main{max-width:960px;margin:1.5rem auto;padding:0 1rem}
+.aviso{background:#fff3cd;padding:.6rem 1rem;border-radius:6px}
+.grilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:1rem}
+.tarjeta{background:#fff;border-radius:8px;padding:.8rem;display:flex;flex-direction:column;gap:.3rem;color:inherit;text-decoration:none;box-shadow:0 1px 3px #0002}
+.tarjeta img,.detalle img{width:100%;max-width:320px;aspect-ratio:1;object-fit:cover;background:#eee;border-radius:6px}
+.detalle{display:flex;gap:2rem;flex-wrap:wrap}
+.precio{font-size:1.3rem;font-weight:700}
+label{display:block;margin:.5rem 0}
+input,textarea{padding:.4rem;font:inherit}
+textarea{width:100%;min-height:80px}
+button{padding:.45rem .9rem;font:inherit;cursor:pointer;background:#b3261e;color:#fff;border:0;border-radius:6px}
+header button{background:transparent;border:1px solid #fff;margin-left:1rem}
+.enlinea{display:inline}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{padding:.5rem;border-bottom:1px solid #ddd;text-align:left}
+.resena{background:#fff;padding:.6rem 1rem;border-radius:6px;margin:.5rem 0}
+.busqueda{margin-bottom:1rem}

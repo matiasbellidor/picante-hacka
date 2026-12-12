@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Perfil{% endblock %}
+{% block contenido %}
+<h1>Mi perfil</h1>
+<p>Email: {{ usuario['email'] }}</p>
+<form method="post">
+  {{ csrf_input() }}
+  <label>Nombre <input name="nombre" value="{{ usuario['nombre'] }}" maxlength="80"></label>
+  <label>Dirección de envío <input name="direccion" value="{{ usuario['direccion'] }}" maxlength="200"></label>
+  <button>Guardar</button>
+</form>
+{% endblock %}

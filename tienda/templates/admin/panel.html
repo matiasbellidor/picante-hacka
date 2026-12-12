@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Admin{% endblock %}
+{% block contenido %}
+<h1>Panel de administración</h1>
+<p><em>A completar: alta, edición y borrado de productos con imagen (Persona 3).</em></p>
+<h2>Productos</h2>
+<table>
+  <tr><th>Id</th><th>Nombre</th><th>Precio</th><th>Stock</th><th>Activo</th></tr>
+  {% for p in productos %}<tr><td>{{ p['id'] }}</td><td>{{ p['nombre'] }}</td><td>{{ p['precio_centavos'] | plata }}</td><td>{{ p['stock'] }}</td><td>{{ 'sí' if p['activo'] else 'no' }}</td></tr>{% endfor %}
+</table>
+<h2>Todos los pedidos</h2>
+<table>
+  <tr><th>N.º</th><th>Cliente</th><th>Estado</th><th>Total</th><th>Fecha</th></tr>
+  {% for p in pedidos %}<tr><td>{{ p['id'] }}</td><td>{{ p['email'] }}</td><td>{{ p['estado'] }}</td><td>{{ p['total'] | plata }}</td><td>{{ p['creado'] }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

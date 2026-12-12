@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}{{ producto['nombre'] }}{% endblock %}
+{% block contenido %}
+<div class="detalle">
+  <img src="{{ url_for('static', filename=producto['imagen']) }}" alt="{{ producto['nombre'] }}">
+  <div>
+    <h1>{{ producto['nombre'] }}</h1>
+    <p>{{ producto['descripcion'] }}</p>
+    <p class="precio">{{ producto['precio_centavos'] | plata }}</p>
+    <p>Stock: {{ producto['stock'] }}</p>
+    {% if usuario_actual() and producto['stock'] > 0 %}
+    <form method="post" action="{{ url_for('carrito.agregar') }}">
+      {{ csrf_input() }}
+      <input type="hidden" name="producto_id" value="{{ producto['id'] }}">
+      <label>Cantidad <input type="number" name="cantidad" value="1" min="1" max="{{ [producto['stock'], 20] | min }}"></label>
+      <button>Agregar al carrito</button>
+    </form>
+    {% elif not usuario_actual() %}
+    <p><a href="{{ url_for('auth.login', siguiente=request.path) }}">Ingresá</a> para comprar.</p>
+    {% else %}<p>Sin stock.</p>{% endif %}
+  </div>
+</div>
+<h2>Reseñas</h2>
+{% for r in resenas %}
+  <div class="resena"><strong>{{ r['nombre'] or 'Cliente' }}</strong> <small>{{ r['creado'] }}</small><p>{{ r['texto'] }}</p></div>
+{% else %}<p>Todavía no hay reseñas.</p>{% endfor %}
+{% if usuario_actual() %}
+<form method="post" action="{{ url_for('resenas.publicar', producto_id=producto['id']) }}">
+  {{ csrf_input() }}
+  <label>Tu reseña <textarea name="texto" required maxlength="1000"></textarea></label>
+  <button>Publicar</button>
+</form>
+{% endif %}
+{% endblock %}

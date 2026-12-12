@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Pagar{% endblock %}
+{% block contenido %}
+<h1>Pagar pedido {{ pedido['id'] }}</h1>
+<p class="precio">Total: {{ pedido['total'] | plata }}</p>
+{% if simulado %}
+<p><em>Pasarela simulada (sandbox). Se reemplaza por la pasarela definida.</em></p>
+<form method="post" action="{{ url_for('pedidos.pagar_simulado', pedido_id=pedido['id']) }}">
+  {{ csrf_input() }}<button>Pagar (simulado)</button>
+</form>
+{% else %}
+<p>Pasarela real: pendiente de integrar.</p>
+{% endif %}
+{% endblock %}
