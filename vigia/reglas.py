@@ -258,6 +258,25 @@ class Comportamiento:
         self.logins_fallidos = defaultdict(deque)   # ip -> tiempos
         self.ids_vistos = defaultdict(dict)         # (ip, ruta_base) -> {id: tiempo}
         self.avisado = {}                           # (ip, tipo) -> tiempo del último aviso
+        self._ultima_limpieza = 0.0
+
+    # Cada tanto se borran las IPs y rutas sin actividad reciente. Sin esto los
+    # diccionarios crecen con cada IP o ruta distinta (/x1/1, /x2/1...) que manda un
+    # escáner y la memoria del servidor sube sin parar.
+    LIMPIAR_CADA = 60
+    MAX_RUTA_BASE = 200
+
+    def _limpiar_viejas(self, ahora):
+        if ahora - self._ultima_limpieza < self.LIMPIAR_CADA:
+            return
+        self._ultima_limpieza = ahora
+        for tabla, ventana in ((self.peticiones, 10), (self.logins_fallidos, 60)):
+            for k in [k for k, cola in tabla.items() if not cola or ahora - cola[-1] > ventana]:
+                del tabla[k]
+        for k in [k for k, v in self.ids_vistos.items() if not v or ahora - max(v.values()) > 60]:
+            del self.ids_vistos[k]
+        for k in [k for k, t in self.avisado.items() if ahora - t > 30]:
+            del self.avisado[k]
 
     @staticmethod
     def _limpiar(cola, ventana, ahora):
@@ -274,6 +293,7 @@ class Comportamiento:
     def analizar(self, ip, metodo, ruta, status):
         ahora = time.time()
         hallazgos = []
+        self._limpiar_viejas(ahora)
 
         cola = self.peticiones[ip]
         cola.append(ahora)
@@ -291,7 +311,7 @@ class Comportamiento:
         # IDOR: la misma IP pide muchos ids distintos de la misma ruta (/pedidos/1, /pedidos/2...)
         m = re.match(r"^(.*?/)(\d+)(/.*)?$", ruta)
         if m:
-            base = m.group(1) + "{id}" + (m.group(3) or "")
+            base = (m.group(1) + "{id}" + (m.group(3) or ""))[: self.MAX_RUTA_BASE]
             vistos = self.ids_vistos[(ip, base)]
             vistos[m.group(2)] = ahora
             for k in [k for k, t in vistos.items() if ahora - t > 60]:
