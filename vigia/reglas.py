@@ -132,9 +132,23 @@ def _h(tipo, puntos, evidencia):
 # Reglas sobre el texto de la petición (URL + body)
 # ---------------------------------------------------------------------------
 PATRONES = [
-    ("sqli", 5, r"'\s*(or|and)\s+['\"\d\w]+\s*=|'\s*(or|and)\s+\d|union(\s|/\*.*?\*/)+(all\s+)?select|information_schema|sleep\s*\(\s*\d|benchmark\s*\(|;\s*(drop|delete|insert|update)\s|'\s*--|'\s*#|\bor\s+1\s*=\s*1"),
-    ("xss", 5, r"<\s*script|javascript\s*:|<[^>]+\son\w+\s*=|<\s*(svg|iframe|img)[^>]*>|document\.cookie|alert\s*\("),
-    ("traversal", 5, r"\.\./|\.\.\\|/etc/passwd|/etc/shadow|c:\\windows|win\.ini"),
+    # Ojo con los falsos positivos en reseñas y direcciones ("Lote 'B' #3", "'premium' -- vale",
+    # "Best 'mate' and 100%", "; update del pedido"). Por eso:
+    # - ' or/and solo cuenta si sigue una comparación (= < >) o un número y fin de valor;
+    #   entre la comilla y el or puede haber ) o comentarios /**/ (sqlmap los usa);
+    # - el comentario SQL (-- o #) solo cuenta al FINAL del valor (admin'--, ' #, '-- -);
+    # - drop/delete/insert/update tras ; solo con su palabra SQL (table, from, into, set).
+    ("sqli", 5, r"'(\s|\)|/\*[^*]{0,30}\*/)*(or|and)(\s|\(|/\*[^*]{0,30}\*/)+['\"\w]+\s*[=<>]"
+                r"|'(\s|\)|/\*[^*]{0,30}\*/)*(or|and)(\s|/\*[^*]{0,30}\*/)+\d+\s*(--|#|;|&|\n|$)"
+                r"|'(\s|\))*order\s+by\s+\d"
+                r"|union(\s|/\*.*?\*/)+(all\s+)?select|information_schema|sleep\s*\(\s*\d|benchmark\s*\("
+                r"|;\s*(drop\s+(table|database)|delete\s+from|insert\s+into|update\s+\w+\s+set)\b"
+                r"|'(\s|\))*(--|#)(\s*-|\s+\w{1,8})?\s*(&|\n|$)"
+                r"|\bor\s+1\s*=\s*1"),
+    ("xss", 5, r"<\s*script|javascript\s*:|<[a-z/][^>]*[\s/]on\w+\s*=|<\s*(svg|iframe|img)[^>]*>|document\.cookie|alert\s*\("),
+    # ../ solo al principio de un valor o de un segmento de ruta (f=../x, /static/../x).
+    # Así "(ver ../ arriba)" o "llegó.../" en una reseña no cuentan.
+    ("traversal", 5, r"(?<![^=/\\?&:\n])\.\.[/\\]|/etc/passwd|/etc/shadow|c:\\windows|win\.ini"),
     # (?!\s*=) evita marcar parámetros normales como &id=5 o &cat=bebidas
     ("cmdi", 5, r"[;&|]\s*(ls|cat|id|whoami|uname|curl|wget|nc|bash|sh|ping)\b(?!\s*=)|\$\([^)]*\)|`[^`]+`"),
     ("ssrf", 4, r"(https?://)?(169\.254\.169\.254|localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])"),
@@ -146,7 +160,7 @@ RUTAS_SENSIBLES = re.compile(
     r"/\.env|/\.git|/\.ds_store|/wp-(admin|login)|/phpmyadmin|/backup|\.sql$|\.bak$|/config\.|/server-status|/actuator",
     re.I,
 )
-SCANNERS = re.compile(r"sqlmap|nikto|nuclei|gobuster|dirbuster|ffuf|wfuzz|masscan|nmap|zgrab|acunetix|burp|owasp zap|hydra", re.I)
+SCANNERS = re.compile(r"sqlmap|nikto|nuclei|gobuster|dirbuster|ffuf|wfuzz|masscan|nmap|zgrab|acunetix|burp|owasp zap|hydra|fuzz faster u fool|wpscan|feroxbuster|whatweb|commix", re.I)
 
 CAMPOS_PRECIO = re.compile(r"[\"']?(price|precio|total|amount|monto|discount|descuento)[\"']?\s*[:=]", re.I)
 CANTIDAD_NEGATIVA = re.compile(r"[\"']?(quantity|qty|cantidad|amount|monto|price|precio|total)[\"']?\s*[:=]\s*[\"']?-\d", re.I)
