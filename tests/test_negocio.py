@@ -66,3 +66,50 @@ def test_base_vieja_con_duplicados_se_limpia_al_iniciar(app, cliente_a):
         init_db()
     filas = consultar(app, "SELECT texto FROM resenas WHERE producto_id = 1")
     assert [f["texto"] for f in filas] == ["la original"]
+
+
+# --- 2. Acaparar stock: pedir todo, cancelar o dejar vencer, repetir ------------------
+
+TERMO = 4  # stock inicial 10
+
+
+def _pedir_todos_los_termos(cliente):
+    from conftest import agregar, checkout
+
+    agregar(cliente, TERMO, 10)
+    return checkout(cliente)
+
+
+def test_cancelar_y_repedir_sin_fin_se_frena(app, cliente_b):
+    for _ in range(3):
+        pedido_id = _pedir_todos_los_termos(cliente_b)
+        assert pedido_id is not None
+        post(cliente_b, f"/pedidos/{pedido_id}/cancelar")
+
+    assert _pedir_todos_los_termos(cliente_b) is None
+    assert consultar(app, "SELECT stock FROM productos WHERE id = ?", (TERMO,))[0]["stock"] == 10
+    html = cliente_b.get("/carrito/").get_data(as_text=True)
+    assert "esperá un rato" in html
+
+
+def test_dejar_vencer_tambien_cuenta(app, cliente_b):
+    for _ in range(3):
+        assert _pedir_todos_los_termos(cliente_b) is not None
+        ejecutar(app, "UPDATE pedidos SET creado = datetime('now', '-16 minutes') WHERE estado = 'pendiente'")
+        cliente_b.get("/pedidos/")  # libera los vencidos
+
+    assert _pedir_todos_los_termos(cliente_b) is None
+    assert consultar(app, "SELECT stock FROM productos WHERE id = ?", (TERMO,))[0]["stock"] == 10
+
+
+def test_pasada_la_hora_puede_volver_a_pedir(app, cliente_b):
+    for _ in range(3):
+        post(cliente_b, f"/pedidos/{_pedir_todos_los_termos(cliente_b)}/cancelar")
+    ejecutar(app, "UPDATE pedidos SET creado = datetime('now', '-61 minutes')")
+    assert _pedir_todos_los_termos(cliente_b) is not None
+
+
+def test_el_freno_es_por_cuenta(app, cliente_a, cliente_b):
+    for _ in range(3):
+        post(cliente_b, f"/pedidos/{_pedir_todos_los_termos(cliente_b)}/cancelar")
+    assert _pedir_todos_los_termos(cliente_a) is not None

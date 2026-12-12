@@ -21,6 +21,11 @@ from .seguridad import login_requerido, usuario_actual
 
 bp = Blueprint("pedidos", __name__, url_prefix="/pedidos")
 
+# Freno contra acaparar stock (pedir todo, cancelar o dejar vencer, repetir):
+# con CANCELADOS_MAX pedidos cancelados o vencidos en la última ventana, no se crea otro.
+CANCELADOS_MAX = 3
+CANCELADOS_VENTANA_MINUTOS = 60
+
 
 def _cancelar(db, pedido_id):
     """Cancela un pedido pendiente: devuelve el stock y libera el cupón.
@@ -110,6 +115,18 @@ def checkout():
     if pendiente is not None:
         flash("Ya tenés un pedido sin pagar: pagalo o cancelalo antes de hacer otro.")
         return redirect(url_for("pedidos.pagar", pedido_id=pendiente["id"]))
+
+    # Los vencidos también quedan como 'cancelada' (liberar_vencidos), así que cuentan acá.
+    cancelados = db.execute(
+        "SELECT COUNT(*) FROM pedidos WHERE usuario_id = ? AND estado = 'cancelada' AND creado > datetime('now', ?)",
+        (usuario["id"], f"-{CANCELADOS_VENTANA_MINUTOS} minutes"),
+    ).fetchone()[0]
+    if cancelados >= CANCELADOS_MAX:
+        flash(
+            f"Cancelaste o dejaste vencer {cancelados} pedidos en la última hora. "
+            "Para que el stock quede libre para todos, esperá un rato antes de hacer otro pedido."
+        )
+        return redirect(url_for("carrito.ver"))
 
     items = items_del_carrito(usuario["id"])
     if not items:
