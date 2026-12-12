@@ -38,7 +38,8 @@ Para no desviar a un cliente por error:
 |---|---|
 | `portero.py` | El portero: recibe, decide, reenvía y anota |
 | `reglas.py` | La decisión (usa las reglas de `tienda/reglas_vigia.py` sin cambiarlas) |
-| `datos_falsos.py` | Siembra la copia con usuarios, direcciones, pedidos y reseñas inventados (`@ejemplo.invalid`) |
+| `datos_falsos.py` | Siembra la copia con clientes, pedidos de hoy y reseñas inventados pero creíbles (emails en `example.com/.net/.org`), y copia los productos de la real |
+| `canarios.py` | Canarios y cebos: lista, `buscar <archivo>`, `es_canario(texto)` y los envoltorios de copia (`/.env` falso, anota `canario_leido`) y real (anota `canario_robado`) |
 | `generar_pruebas.py` | Convierte los ataques grabados en `tests/test_desde_ataques.py` |
 | `informe.py` | Arma `INFORME_ATAQUES.md`: una fila por ataque (OWASP, prueba, resultado, qué lo frena) |
 | `levantar.sh` | Levanta real, copia y portero en `127.0.0.1` |
@@ -50,6 +51,8 @@ Para no desviar a un cliente por error:
 | `copia.jsonl` | Registro de la tienda copia (lo que hizo el atacante). Se crea al usarlo |
 | `copia.db` | Base de la copia (datos falsos). Se crea al usarlo |
 | `marcadas.db` | IPs marcadas (SQLite, permisos 0600). Se crea al usarlo |
+
+| `canarios.jsonl` | Canarios leídos en la copia, cebos servidos y canarios robados que llegaron a la real. Se crea al usarlo |
 
 Los `.jsonl` y `.db` no se suben al repo.
 
@@ -151,6 +154,24 @@ hashes, datos de otro usuario) y que el texto del ataque no vuelve sin escapar.
 `tests/test_portero_seguridad.py` (fallas del propio portero): headers de esquema/IP falsos,
 `SCRIPT_NAME` que escondía la ruta trampa, URL absoluta y métodos raros (no es proxy abierto),
 redirects que filtraban el puerto interno o un Host falso, cuerpo cortado o lento y slowloris.
+
+## Canarios y cebos
+
+Cada cliente inventado de la copia lleva un código único (ej. `csvfpg`): en el email
+(`lucia.ferreyra+csvfpg@example.com`) y en las 3 letras del código postal de su dirección
+(`C1406MTD`). La copia además sirve un `/.env` falso con claves, token y un cupón inventados,
+y real y copia sirven el mismo `robots.txt`, que "esconde" rutas trampa (`/admin-viejo/`, `/backup/`).
+
+```bash
+python -m portero.canarios listar                          # todos los canarios
+python -m portero.canarios buscar instance/registro.jsonl  # 0 = limpio, 3 = ALERTA
+```
+
+- **Canario leído:** la copia anota en `canarios.jsonl` qué canarios mostró, a qué IP y en qué página.
+- **Canario robado:** si a la **real** llega un dato que solo existe en la copia (login con un
+  email canario o con la clave del `.env` falso, el cupón falso en el carrito), se anota con
+  etiqueta `canario_robado`. `es_canario(texto)` es una función pura para que el portero marque la IP.
+- Los canarios no son de nadie: personas inventadas, dominios reservados, claves al azar.
 
 ## Cuidado
 

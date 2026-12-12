@@ -47,20 +47,26 @@ trap apagar EXIT INT TERM
 # Opciones comunes de gunicorn. --bind en la línea de comandos manda sobre gunicorn.conf.py.
 GUNICORN=("$PY" -m gunicorn --workers 1 --worker-class gthread --threads 8 --timeout 30 --log-level warning)
 
-# 1) Copia: base aparte, sembrada con datos ficticios, otra clave y otro registro.
-"$PY" -m portero.datos_falsos "$CARPETA/copia.db"
+BASE_REAL="${DATABASE_REAL:-$RAIZ/instance/tienda.db}"
+
+# 1) Copia: base aparte, sembrada con datos ficticios (y los productos de la real), otra
+#    clave y otro registro. El vigía de canarios anota en canarios.jsonl si se muestra uno.
+"$PY" -m portero.datos_falsos "$CARPETA/copia.db" --real "$BASE_REAL"
 DATABASE="$CARPETA/copia.db" \
 SECRET_KEY="$(azar)" \
 REGISTRO_ARCHIVO="$CARPETA/copia.jsonl" \
+CANARIOS_ARCHIVO="$CARPETA/canarios.jsonl" \
 PROXIES=1 \
-    "${GUNICORN[@]}" --bind "$HOST:$PUERTO_COPIA" "tienda:create_app()" &
+    "${GUNICORN[@]}" --bind "$HOST:$PUERTO_COPIA" "portero.canarios:crear_copia()" &
 PIDS+=($!)
 
-# 2) Real: su propia base y su propia clave.
-DATABASE="${DATABASE_REAL:-$RAIZ/instance/tienda.db}" \
+# 2) Real: su propia base y su propia clave. El vigía anota "canario_robado" si llega
+#    un dato que solo existe en la copia (ver canarios.py).
+DATABASE="$BASE_REAL" \
 SECRET_KEY="${SECRET_KEY:-$(azar)}" \
+CANARIOS_ARCHIVO="$CARPETA/canarios.jsonl" \
 PROXIES=1 \
-    "${GUNICORN[@]}" --bind "$HOST:$PUERTO_REAL" "tienda:create_app()" &
+    "${GUNICORN[@]}" --bind "$HOST:$PUERTO_REAL" "portero.canarios:crear_real()" &
 PIDS+=($!)
 
 # 3) Portero adelante de las dos. Usa su propia configuración de gunicorn (no le cree a
