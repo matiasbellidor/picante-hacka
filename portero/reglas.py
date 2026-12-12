@@ -4,7 +4,7 @@ Reutiliza las reglas del Vigía (tienda/reglas_vigia.py) y la lista de rutas tra
 (tienda/registro.py) SIN cambiarlas: acá solo se elige qué etiquetas alcanzan para
 desviar y se agregan cuidados para no desviar nunca a un cliente normal.
 
-Etiquetas que DESVÍAN (seguras): trampa, ruta_sensible, sqli, xss, traversal, scanner.
+Etiquetas que DESVÍAN (seguras): trampa, ruta_sensible, sqli, xss, traversal, scanner, id_gigante.
 Etiquetas que solo se ANOTAN (dudosas): idor, precio, mass_assignment, cmdi, ssrf, jwt_none...
 Ante la duda, a la real.
 
@@ -28,7 +28,11 @@ from tienda.registro import CAMPO_SENSIBLE, RUTAS_TRAMPA
 from tienda.reglas_vigia import analizar_peticion
 
 # Con cualquiera de estas, la visita se desvía a la copia (y la IP queda marcada).
-ETIQUETAS_SEGURAS = {"trampa", "ruta_sensible", "sqli", "xss", "traversal", "scanner"}
+ETIQUETAS_SEGURAS = {"trampa", "ruta_sensible", "sqli", "xss", "traversal", "scanner", "id_gigante"}
+
+# Un id numérico de 10 dígitos o más en la ruta (/productos/99999999999999999999,
+# /pedidos/12345678901): ningún cliente real usa ids así. Cuenta como trampa.
+ID_GIGANTE = re.compile(r"/\d{10,}(?=/|$)")
 
 # Inyección SQL "fuerte": la única que cuenta cuando aparece en el texto libre del formulario.
 SQLI_FUERTE = re.compile(
@@ -122,6 +126,9 @@ def etiquetar(metodo, ruta, query, headers, tipo_contenido="", cuerpo=b""):
     if es_trampa(ruta):
         tipos.add("trampa")
         seguras.add("trampa")
+    if ID_GIGANTE.search(ruta):
+        tipos.add("id_gigante")
+        seguras.add("id_gigante")
     return sorted(seguras), sorted(tipos)
 
 

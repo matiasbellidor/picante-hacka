@@ -3,8 +3,10 @@
     python -m portero.estado              # una foto del estado
     python -m portero.estado --seguir     # se refresca cada 2 segundos (Ctrl+C para salir)
 
-Muestra: visitas totales, cuántas fueron a la tienda real y cuántas a la copia,
-las IPs marcadas (con motivo y hora), los ataques más vistos y las últimas 10 decisiones.
+Muestra: el modo (SOMBRA: no desvía, "hubiera desviado N"; ACTIVO: desvía), visitas
+totales, cuántas fueron a la tienda real y cuántas a la copia, las marcas (IP + navegador,
+con motivo y hora), los sospechosos por puntaje, los ataques más vistos y las últimas 10
+decisiones.
 
 Lee (sin modificar nada):
     decisiones.jsonl   PORTERO_DECISIONES o --decisiones (por defecto portero/decisiones.jsonl)
@@ -25,6 +27,7 @@ from collections import Counter, OrderedDict, deque
 from datetime import datetime
 
 from portero.memoria import leer_archivo
+from portero.politica import ACTIVO, SOMBRA, modo_de_entorno
 from portero.reglas import ETIQUETAS_SEGURAS
 
 try:
@@ -47,6 +50,9 @@ MOTIVOS = {
     "lista_blanca": "lista blanca",
     "cuerpo_muy_grande": "muy grande",
 }
+
+# Etiquetas propias del portero que no están en el catálogo del Vigía.
+NOMBRES_PROPIOS = {"id_gigante": "Id absurdo en la ruta (10 dígitos o más)"}
 
 # --- Colores (solo si la salida es una terminal) -------------------------------------
 
@@ -104,7 +110,7 @@ def hora_corta(iso, con_fecha=False):
 
 
 def nombre_ataque(etiqueta):
-    return CATALOGO.get(etiqueta, {}).get("nombre", etiqueta)
+    return CATALOGO.get(etiqueta, {}).get("nombre", NOMBRES_PROPIOS.get(etiqueta, etiqueta))
 
 
 def miles(numero):
@@ -127,6 +133,9 @@ class Resumen:
         self.marcadas = OrderedDict()   # ip -> {ip, hora, motivo}: primera vez que atacó
         self.ultimas = deque(maxlen=ULTIMAS)
         self.ilegibles = 0
+        self.modo = None          # el de la última decisión anotada (sombra / activo)
+        self.hubiera = 0          # en sombra: visitas que hubieran ido a la copia
+        self.sospechosos = {}     # (ip, ua) -> "sospechoso (N puntos)", solo anotados
 
     def leer(self, archivo):
         """Suma las líneas nuevas del archivo. Si el archivo se rotó o achicó, empieza de cero."""
@@ -173,6 +182,12 @@ class Resumen:
         etiquetas = [e for e in entrada.get("etiquetas") or [] if isinstance(e, str)]
         self.etiquetas.update(etiquetas)
         ip = str(entrada.get("ip", "?"))
+        if entrada.get("modo") in (SOMBRA, ACTIVO):
+            self.modo = entrada["modo"]
+        if entrada.get("destino_sombra") == "copia" and destino != "copia":
+            self.hubiera += 1
+        if isinstance(entrada.get("sospecha"), str):
+            self.sospechosos[(ip, str(entrada.get("ua", "")))] = entrada["sospecha"]
         if entrada.get("motivo") == "ataque":
             self.ips_atacantes.add(ip)
             if ip not in self.marcadas:
@@ -200,6 +215,15 @@ def armar(resumen, marcadas, fuente_marcadas, ancho=100, color=False, archivo=""
     reloj = ahora.strftime("%H:%M:%S ")
     p.linea((titulo + " " * max(1, p.ancho - len(titulo) - len(reloj)) + reloj, "titulo"))
     p.linea((regla, "tenue"))
+    modo = resumen.modo or modo_de_entorno()
+    if modo == SOMBRA:
+        p.linea("  Modo: ", ("SOMBRA", "ninguno"), ("  no desvía a nadie, solo anota · ", "tenue"),
+                (f"hubiera desviado {miles(resumen.hubiera)}", "negrita"))
+    else:
+        p.linea("  Modo: ", ("ACTIVO", "copia"), ("  los atacantes van a la copia", "tenue"))
+    if resumen.sospechosos:
+        p.linea(("  Sospechosos por puntaje: ", "tenue"), (miles(len(resumen.sospechosos)), "negrita"),
+                ("  (solo se anotan, nunca se desvían)", "tenue"))
     p.blanco()
 
     # 1) Visitas
@@ -222,7 +246,8 @@ def armar(resumen, marcadas, fuente_marcadas, ancho=100, color=False, archivo=""
 
     # 2) IPs marcadas
     p.linea((f"  IPs MARCADAS: {miles(len(marcadas))}", "seccion"),
-            ("  (todo lo que hagan va a la copia", "tenue"),
+            ("  (IP + navegador: van a la copia" if modo == ACTIVO else
+             "  (IP + navegador: en sombra solo se anotan", "tenue"),
             (" · guardadas, sobreviven reinicios)" if fuente_marcadas == "memoria" else
              " · sacadas de decisiones.jsonl)", "tenue"))
     if marcadas:
@@ -230,8 +255,10 @@ def armar(resumen, marcadas, fuente_marcadas, ancho=100, color=False, archivo=""
         for marca in list(reversed(marcadas))[:MAX_IPS_EN_PANTALLA]:
             motivos = [m.strip() for m in str(marca.get("motivo", "")).split(",") if m.strip()]
             por_que = ", ".join(nombre_ataque(m) for m in motivos) or "-"
+            ua = str(marca.get("ua", "") or "")
             p.linea("    ", (f"{limpio(marca.get('ip', '?'), 22):<22}", "copia"), " ",
-                    f"{hora_corta(marca.get('hora', ''), con_fecha=True):<16} ", limpio(por_que))
+                    f"{hora_corta(marca.get('hora', ''), con_fecha=True):<16} ", limpio(por_que),
+                    (f"  · {limpio(ua, 40)}" if ua else "", "tenue"))
         if len(marcadas) > MAX_IPS_EN_PANTALLA:
             p.linea((f"    … y {miles(len(marcadas) - MAX_IPS_EN_PANTALLA)} más", "tenue"))
     else:
@@ -268,9 +295,13 @@ def armar(resumen, marcadas, fuente_marcadas, ancho=100, color=False, archivo=""
                     f"{limpio(entrada.get('ip', '?'), 15):<15} ",
                     f"{limpio(entrada.get('metodo', ''), 6):<6} ",
                     (f"→ {limpio(str(destino or 'ninguno').upper(), 7):<7}", estilo), " ",
+                    ("(sombra: COPIA) " if entrada.get("destino_sombra") == "copia" and destino != "copia"
+                     else "", "copia"),
                     (f"{motivo:<12} ", "ataque" if entrada.get("motivo") == "ataque" else "tenue"),
                     limpio(pedido, 60),
-                    (f"  [{limpio(', '.join(etiquetas), 40)}]" if etiquetas else "", "tenue"))
+                    (f"  [{limpio(', '.join(etiquetas), 40)}]" if etiquetas else "", "tenue"),
+                    (f"  {limpio(entrada['sospecha'], 30)}" if isinstance(entrada.get("sospecha"), str) else "",
+                     "aviso"))
     else:
         p.linea(("    Nada todavía", "tenue"))
     if resumen.ilegibles:

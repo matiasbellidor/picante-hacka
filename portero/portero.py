@@ -23,6 +23,8 @@ Variables de entorno:
     PORTERO_TIMEOUT       segundos máximos para que responda la tienda (por defecto 10)
     PORTERO_LECTURA       segundos máximos de espera entre pedazos del cuerpo que manda
                           el visitante (por defecto 10). Corta los envíos lentos a propósito.
+    PORTERO_MODO          sombra (por defecto: anota pero no desvía) o activo. Ver politica.py
+    PORTERO_MARCA_MINUTOS minutos que dura la marca de (IP + navegador) (por defecto 30)
 """
 
 import http.client
@@ -35,6 +37,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qsl, quote, unquote_to_bytes, urlsplit, urlunsplit
 
 from portero.memoria import Memoria
+from portero.politica import Politica
 from portero.reglas import COPIA, REAL, decidir, leer_lista_blanca, pares_de_formulario, sin_secretos
 
 CARPETA = os.path.dirname(os.path.abspath(__file__))
@@ -116,6 +119,7 @@ class Portero:
         self.timeout = float(timeout)
         self.lectura = float(lectura)
         self.marcadas = Memoria(os.environ.get("PORTERO_MEMORIA"))  # sobrevive reinicios (memoria.py)
+        self.politica = Politica(self.marcadas, self.proxies)       # modo, marcas y puntaje (politica.py)
         self.candado = threading.Lock()
 
     # --- Quién es -------------------------------------------------------------
@@ -314,14 +318,10 @@ class Portero:
         minusculas = {k.lower(): v for k, v in headers}
         tipo = environ.get("CONTENT_TYPE", "")
 
-        with self.candado:
-            marcadas = {ip} if ip in self.marcadas else set()
+        ua = minusculas.get("user-agent", "")
+        marcadas = {ip} if self.politica.marcado(ip, ua) else set()   # marca = IP + navegador
         decision = decidir(ip, metodo, ruta, query, minusculas, tipo, cuerpo, marcadas, self.lista_blanca)
-        if decision["marcar"]:
-            with self.candado:
-                if len(self.marcadas) < MAX_MARCADAS:
-                    self.marcadas.add(ip, decision["seguras"])
-        destino = decision["destino"]
+        destino, extra = self.politica.destino(ip, ua, decision)   # en modo sombra, siempre REAL
 
         entrada = {
             "hora": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
@@ -333,7 +333,8 @@ class Portero:
             "seguras": decision["seguras"],
             "destino": destino,
             "motivo": decision["motivo"],
-            "ua": minusculas.get("user-agent", "")[:MAX_UA],
+            "ua": ua[:MAX_UA],
+            **extra,
         }
         # El formulario se guarda SOLO para la copia (es del atacante), sin campos secretos.
         if destino == COPIA:
@@ -356,6 +357,7 @@ class Portero:
                                      "Servicio no disponible", "Algo salió mal. Probá de nuevo en unos minutos.")
 
         entrada["status"] = status
+        entrada.update(self.politica.puntuar(ip, ua, metodo, ruta, environ, decision, status))  # solo anota
         self.anotar(entrada)
 
         salida = [(k, self.location_segura(v, self.host_de(environ)) if k.lower() == "location" else v)

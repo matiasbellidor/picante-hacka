@@ -15,16 +15,29 @@ Visitante → PORTERO :9000 ─┬─ normal   → tienda REAL  :9001 (base real
 
 ## Reglas
 
+0. **Modo sombra por defecto (freno de mano).** Con `PORTERO_MODO` sin definir (o `sombra`)
+   el portero decide todo igual y anota lo que **hubiera** hecho (`"destino_sombra": "copia"`),
+   pero manda **siempre** a la real. Para desviar de verdad: `PORTERO_MODO=activo`
+   (`demo.sh` lo pone). El panel muestra el modo y "hubiera desviado N".
 1. **Solo desvía cuando está seguro.** Desvían: rutas trampa (`/.env`, `/.git/config`...),
    archivos sensibles (`/phpmyadmin`, `/backup`...), inyección SQL, `<script>` y parecidos,
-   `../`, y herramientas de ataque en el User-Agent (sqlmap, nikto, nuclei...).
+   `../`, herramientas de ataque en el User-Agent (sqlmap, nikto, nuclei...) y un id de 10
+   dígitos o más en la ruta (`/pedidos/12345678901`).
 2. **Lo dudoso solo se anota** (va a la real): mirar `/pedidos/5`, cantidades negativas,
    campos `rol=admin`, URLs internas, comandos. Ante la duda, a la real.
-3. **IP marcada queda marcada:** todo lo que haga después va a la copia
+3. **Se marca IP + navegador, nunca la IP sola**, y la marca vence a los
+   `PORTERO_MARCA_MINUTOS` (30; se renueva si sigue atacando). En el wifi de la sede muchos
+   comparten la IP pública: marcar a un atacante no manda a la copia al juez de al lado.
    Con `PORTERO_MEMORIA` (por defecto en `levantar.sh`) se guarda en `marcadas.db` y
-   sobrevive a un reinicio. Se recuerdan hasta 50.000 IPs; al pasarse, se olvidan las más viejas.
+   sobrevive a un reinicio. Se recuerdan hasta 50.000 marcas; al pasarse, se olvidan las más viejas.
+   Las marcas viejas solo por IP de un archivo anterior se ignoran.
 4. **Si la copia se cae**, el atacante recibe un error genérico. **Nunca** se lo manda a la real.
 5. **Lista blanca:** las IPs de `PORTERO_LISTA_BLANCA` nunca se desvían.
+6. **Puntaje (siempre en sombra):** señales dudosas suman puntos por IP + navegador: IDOR,
+   muchos ids distintos o ids ajenos (403/404) en poco tiempo, webhook de pago sin firma o
+   con firma inválida, `X-Forwarded-For` puesto por el cliente, herramientas que no son
+   navegador (curl, python-requests...) pidiendo `/admin`, `pagar-simulado` o el webhook.
+   Solo se anota `"sospecha": "sospechoso (N puntos)"`; **nunca desvía**. Ver `politica.py`.
 
 Para no desviar a un cliente por error:
 - Las contraseñas y el CSRF **no se analizan** (una clave como `Hola'#2026` no desvía).
@@ -40,6 +53,7 @@ Para no desviar a un cliente por error:
 | `reglas.py` | La decisión (usa las reglas de `tienda/reglas_vigia.py` sin cambiarlas) |
 | `datos_falsos.py` | Siembra la copia con clientes, pedidos de hoy y reseñas inventados pero creíbles (emails en `example.com/.net/.org`), y copia los productos de la real |
 | `canarios.py` | Canarios y cebos: lista, `buscar <archivo>`, `es_canario(texto)` y los envoltorios de copia (`/.env` falso, anota `canario_leido`) y real (anota `canario_robado`) |
+| `politica.py` | Modo sombra/activo, marcas por IP + navegador y puntaje de sospecha |
 | `generar_pruebas.py` | Convierte los ataques grabados en `tests/test_desde_ataques.py` |
 | `informe.py` | Arma `INFORME_ATAQUES.md`: una fila por ataque (OWASP, prueba, resultado, qué lo frena) |
 | `levantar.sh` | Levanta real, copia y portero en `127.0.0.1` |
@@ -77,6 +91,9 @@ Variables útiles:
 | `PORTERO_MEMORIA` | Archivo de IPs marcadas (`levantar.sh`: `portero/marcadas.db`; vacío = solo en RAM) |
 | `PORTERO_MEMORIA_MAX` | Cuántas IPs recordar como máximo (por defecto 50.000) |
 | `PORTERO_LECTURA` | Segundos máximos de espera a que el visitante mande más datos (por defecto 10) |
+| `PORTERO_MODO` | `sombra` (por defecto: anota, no desvía) o `activo` (desvía a la copia). `levantar.sh` y `demo.sh` usan `activo` |
+| `PORTERO_MARCA_MINUTOS` | Minutos que dura la marca de IP + navegador (por defecto 30) |
+| `PORTERO_MARCA_MINUTOS` | Minutos que dura la marca de IP + navegador (por defecto 30) |
 
 ## Demo (salida real)
 
