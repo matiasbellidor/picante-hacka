@@ -80,6 +80,15 @@ def test_sqli_en_busqueda_no_devuelve_filas_de_mas(app, anon):
         assert productos_en(respuesta.get_data(as_text=True)) == productos_en(obrien.get_data(as_text=True)), ataque
 
 
+def test_busqueda_ignora_acentos_y_mayusculas(anon):
+    # "Café molido 500 g" tiene que aparecer buscando sin tilde y en cualquier capitalización.
+    con_tilde = productos_en(anon.get("/", query_string={"q": "café"}).get_data(as_text=True))
+    assert con_tilde, "la búsqueda con tilde no encontró nada: revisar el producto de ejemplo"
+    for variante in ("cafe", "CAFE", "Cafe", "CAFÉ"):
+        sin_tilde = productos_en(anon.get("/", query_string={"q": variante}).get_data(as_text=True))
+        assert sin_tilde == con_tilde, variante
+
+
 def test_sqli_en_login_no_entra(app, anon, cliente_a):
     for email in ["' OR 1=1--", "a@prueba.test' --", "' OR '1'='1' --", "a@prueba.test'/*"]:
         respuesta = anon.post("/login", data={"email": email, "clave": "x", "csrf": token(anon)})
