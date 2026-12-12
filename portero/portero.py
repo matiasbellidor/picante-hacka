@@ -21,15 +21,18 @@ Variables de entorno:
     PORTERO_PROXIES       cuántos proxies hay ADELANTE del portero (por defecto 0).
                           Con 0 se usa la IP de la conexión y se ignora X-Forwarded-For.
     PORTERO_TIMEOUT       segundos máximos para que responda la tienda (por defecto 10)
+    PORTERO_LECTURA       segundos máximos de espera entre pedazos del cuerpo que manda
+                          el visitante (por defecto 10). Corta los envíos lentos a propósito.
 """
 
 import http.client
+import ipaddress
 import json
 import os
 import sys
 import threading
 from datetime import datetime, timezone
-from urllib.parse import parse_qsl, quote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote_to_bytes, urlsplit, urlunsplit
 
 from portero.reglas import COPIA, REAL, decidir, leer_lista_blanca, pares_de_formulario, sin_secretos
 
@@ -43,8 +46,21 @@ HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailer", "trailers", "transfer-encoding", "upgrade", "proxy-connection",
 }
-# Headers de IP/origen que manda el visitante: se tiran y el portero pone los suyos.
-DE_ORIGEN = {"x-forwarded-for", "x-forwarded-proto", "x-forwarded-host", "x-real-ip", "forwarded"}
+# Headers de IP/origen/esquema que solo puede poner un proxy: los que manda el visitante se tiran
+# (el portero pone los suyos). Ojo: gunicorn, adelante de las tiendas, les cree a X-Forwarded-Ssl y
+# X-Forwarded-Protocol cuando vienen de 127.0.0.1, o sea, del portero. Si pasaran, el visitante
+# elegiría el esquema (https, HSTS) de la tienda. Además se tira todo lo que empiece con x-forwarded-.
+DE_ORIGEN = {
+    "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host", "x-real-ip", "forwarded",
+    "x-forwarded-ssl", "x-forwarded-protocol", "x-forwarded-port", "x-forwarded-prefix",
+    "x-forwarded-server", "x-original-url", "x-rewrite-url", "x-url-scheme", "front-end-https",
+    "x-client-ip", "true-client-ip", "x-cluster-client-ip", "script-name", "path-info", "remote-user",
+}
+# Headers con los que gunicorn decide que la conexión es https (si vienen de una IP de confianza).
+ESQUEMA_ENVIRON = ("HTTP_X_FORWARDED_PROTO", "HTTP_X_FORWARDED_SSL", "HTTP_X_FORWARDED_PROTOCOL")
+
+# Métodos que se reenvían. CONNECT, TRACE y otros raros se cortan acá (el portero no es un túnel).
+METODOS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
 # Caracteres que pueden ir tal cual en ruta + query (el resto se codifica con %).
 SEGUROS_EN_URL = "/?#[]@!$&'()*+,;=:-._~%"
@@ -76,19 +92,28 @@ def _texto_wsgi(valor):
     return valor.encode("latin-1").decode("utf-8", errors="replace")
 
 
+def _es_origen(nombre):
+    nombre = nombre.lower()
+    return nombre in DE_ORIGEN or nombre.startswith("x-forwarded-")
+
+
 def _recortar(pares):
     return [[k[:100], v[:MAX_VALOR]] for k, v in pares[:MAX_CAMPOS]]
 
 
 class Portero:
-    def __init__(self, url_real, url_copia, lista_blanca="", archivo_decisiones=None, proxies=0, timeout=10.0):
+    def __init__(self, url_real, url_copia, lista_blanca="", archivo_decisiones=None, proxies=0, timeout=10.0,
+                 lectura=10.0):
         self.destinos = {REAL: urlsplit(url_real), COPIA: urlsplit(url_copia)}
+        # "host:puerto" internos de las tiendas: nunca tienen que llegar al visitante.
+        self.internos = {u.netloc.lower() for u in self.destinos.values()}
         self.lista_blanca, invalidas = leer_lista_blanca(lista_blanca)
         for valor in invalidas:
             print(f"AVISO: PORTERO_LISTA_BLANCA tiene un valor que no es IP ni red: {valor!r}", file=sys.stderr)
         self.archivo = archivo_decisiones or os.path.join(CARPETA, "decisiones.jsonl")
         self.proxies = max(0, int(proxies))
         self.timeout = float(timeout)
+        self.lectura = float(lectura)
         self.marcadas = set()
         self.candado = threading.Lock()
 
@@ -108,15 +133,23 @@ class Portero:
             cadena = [p.strip() for p in environ.get("HTTP_X_FORWARDED_PROTO", "").split(",") if p.strip()]
             if len(cadena) >= self.proxies and cadena[-self.proxies] in ("http", "https"):
                 return cadena[-self.proxies]
+        # gunicorn pone wsgi.url_scheme=https si ve X-Forwarded-Proto/-Ssl/-Protocol desde 127.0.0.1
+        # (todas las visitas, detrás de un túnel). Sin proxies de confianza los puso el visitante: no valen.
+        if any(environ.get(clave) for clave in ESQUEMA_ENVIRON):
+            return "http"
         return environ.get("wsgi.url_scheme", "http")
 
     # --- Leer la petición -----------------------------------------------------
 
-    @staticmethod
-    def leer_cuerpo(environ):
-        """Devuelve los bytes del cuerpo, o None si pasa el límite de 3 MB."""
+    def leer_cuerpo(self, environ):
+        """Devuelve los bytes del cuerpo, o None si pasa el límite de 3 MB.
+        Si el visitante deja de mandar el cuerpo o corta a mitad de camino, lanza OSError."""
         largo = environ.get("CONTENT_LENGTH") or ""
         entrada = environ["wsgi.input"]
+        # Con gunicorn, un cuerpo que llega gota a gota tendría tomado un hilo para siempre.
+        conexion = environ.get("gunicorn.socket")
+        if conexion is not None and self.lectura > 0:
+            conexion.settimeout(self.lectura)
         if largo:
             try:
                 largo = int(largo)
@@ -124,7 +157,11 @@ class Portero:
                 return b""
             if largo > LIMITE_CUERPO:
                 return None
-            return entrada.read(largo) if largo > 0 else b""
+            datos = entrada.read(largo) if largo > 0 else b""
+            if len(datos) < largo:
+                # El visitante cortó antes de mandar todo: no se reenvía un cuerpo a medias.
+                raise ConnectionError("cuerpo incompleto")
+            return datos
         if environ.get("wsgi.input_terminated"):
             # Cuerpo "chunked" sin largo: se lee hasta el límite.
             datos = entrada.read(LIMITE_CUERPO + 1)
@@ -142,22 +179,75 @@ class Portero:
                 nombre = clave.replace("_", "-").title()
             else:
                 continue
-            if nombre.lower() in HOP_BY_HOP or nombre.lower() in DE_ORIGEN or nombre.lower() == "content-length":
+            if nombre.lower() in HOP_BY_HOP or _es_origen(nombre) or nombre.lower() == "content-length":
                 continue
             headers.append((nombre, valor))
         return headers
 
     @staticmethod
-    def uri_de(environ):
+    def ruta_cruda(environ):
+        """Ruta (sin query) que se reenvía a la tienda, tal como vino en la línea del pedido.
+
+        Sale de RAW_URI y NO de PATH_INFO: gunicorn deja que un "proxy de confianza" (cualquier
+        visita desde 127.0.0.1, por ejemplo detrás de un túnel) cambie SCRIPT_NAME con un header.
+        Con  SCRIPT_NAME: /.git  y  GET /.git/config  el portero veía "/config" (normal) y la tienda
+        recibía /.git/config. La decisión tiene que mirar lo mismo que recibe la tienda.
+        Con URL absoluta (GET http://otro/x) se usa solo la ruta: el portero nunca va a otro host."""
+        cruda = (environ.get("RAW_URI") or environ.get("REQUEST_URI") or "").split("#", 1)[0].split("?", 1)[0]
+        if cruda.startswith("/"):
+            return cruda
+        if cruda.lower().startswith(("http://", "https://")):
+            return urlsplit(cruda).path or "/"
+        return (environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")) or "/"
+
+    @staticmethod
+    def ruta_legible(cruda):
+        """La ruta cruda decodificada (%xx -> texto), igual que la vería la tienda."""
+        try:
+            datos = cruda.encode("latin-1")
+        except UnicodeEncodeError:
+            return cruda
+        return unquote_to_bytes(datos).decode("utf-8", errors="replace")
+
+    @classmethod
+    def uri_de(cls, environ):
         """Ruta + query como las mandó el visitante. Lo que no es válido en una URL
         (espacios, acentos) se codifica con %; lo ya codificado queda igual."""
-        ruta = (environ.get("RAW_URI") or environ.get("REQUEST_URI") or "").split("?", 1)[0]
-        if not ruta.startswith("/"):
-            ruta = environ.get("PATH_INFO", "") or "/"
+        ruta = cls.ruta_cruda(environ)
         query = environ.get("QUERY_STRING", "")
         return quote(ruta + ("?" + query if query else ""), safe=SEGUROS_EN_URL, encoding="latin-1")
 
+    def location_segura(self, valor, host):
+        """Un redirect absoluto a la propia tienda (o a una tienda interna) se pasa a relativo:
+        así no se filtra 127.0.0.1:9001/9002 (delataría la copia) ni se refleja un Host falso."""
+        try:
+            partes = urlsplit(valor)
+        except ValueError:
+            return valor
+        propios = self.internos | ({host.lower()} if host else set())
+        ruta = partes.path or "/"
+        if (partes.scheme.lower() in ("http", "https") and partes.netloc.lower() in propios
+                and not ruta.startswith(("//", "/\\"))):
+            return urlunsplit(("", "", ruta, partes.query, partes.fragment))
+        return valor
+
     # --- Reenviar ---------------------------------------------------------------
+
+    @staticmethod
+    def host_de(environ):
+        """Host que se manda a la tienda. Si el visitante no mandó uno (HTTP/1.0), http.client pondría
+        el interno (127.0.0.1:9001 o :9002) y la tienda lo usaría en sus redirects."""
+        host = environ.get("HTTP_HOST", "")
+        if host:
+            return host
+        nombre, puerto = environ.get("SERVER_NAME", "localhost"), environ.get("SERVER_PORT", "")
+        if ":" in nombre:
+            try:
+                ipaddress.IPv6Address(nombre)
+                nombre = f"[{nombre}]"
+            except ValueError:
+                pass
+        return f"{nombre}:{puerto}" if puerto else nombre
 
     def reenviar(self, destino, metodo, uri, headers, cuerpo):
         """Manda la petición a la tienda elegida. Devuelve (status, razón, headers, cuerpo)."""
@@ -191,11 +281,26 @@ class Portero:
 
     def __call__(self, environ, start_response):
         metodo = environ.get("REQUEST_METHOD", "GET").upper()
-        ruta = _texto_wsgi(environ.get("PATH_INFO", "") or "/")
+        ruta = self.ruta_legible(self.ruta_cruda(environ))
         query = _texto_wsgi(environ.get("QUERY_STRING", ""))
         ip = self.ip_de(environ)
 
-        cuerpo = self.leer_cuerpo(environ)
+        if metodo not in METODOS:
+            self.anotar({"hora": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+                         "ip": ip, "metodo": metodo[:20], "ruta": ruta[:MAX_RUTA], "destino": "ninguno",
+                         "motivo": "metodo_no_permitido", "status": 405})
+            return _respuesta_simple(start_response, "405 Method Not Allowed",
+                                     "Método no permitido", "Probá de nuevo desde la página.")
+
+        try:
+            cuerpo = self.leer_cuerpo(environ)
+        except OSError:
+            # Cuerpo que no termina de llegar (envío lento a propósito o conexión cortada).
+            self.anotar({"hora": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+                         "ip": ip, "metodo": metodo, "ruta": ruta[:MAX_RUTA], "destino": "ninguno",
+                         "motivo": "cuerpo_incompleto", "status": 408})
+            return _respuesta_simple(start_response, "408 Request Timeout",
+                                     "Tardó demasiado", "Probá de nuevo en unos minutos.")
         if cuerpo is None:
             self.anotar({"hora": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
                          "ip": ip, "metodo": metodo, "ruta": ruta[:MAX_RUTA], "destino": "ninguno",
@@ -203,7 +308,8 @@ class Portero:
             return _respuesta_simple(start_response, "413 Request Entity Too Large",
                                      "Archivo muy grande", "El máximo es 3 MB.")
 
-        headers = self.headers_de(environ)
+        headers = [(k, v) for k, v in self.headers_de(environ) if k.lower() != "host"]
+        headers.append(("Host", self.host_de(environ)))
         minusculas = {k.lower(): v for k, v in headers}
         tipo = environ.get("CONTENT_TYPE", "")
 
@@ -251,7 +357,8 @@ class Portero:
         entrada["status"] = status
         self.anotar(entrada)
 
-        salida = [(k, v) for k, v in headers_resp if k.lower() not in HOP_BY_HOP and k.lower() != "content-length"]
+        salida = [(k, self.location_segura(v, self.host_de(environ)) if k.lower() == "location" else v)
+                  for k, v in headers_resp if k.lower() not in HOP_BY_HOP and k.lower() != "content-length"]
         if metodo == "HEAD":
             salida += [(k, v) for k, v in headers_resp if k.lower() == "content-length"]
         else:
@@ -269,4 +376,5 @@ def crear_app():
         archivo_decisiones=os.environ.get("PORTERO_DECISIONES") or None,
         proxies=int(os.environ.get("PORTERO_PROXIES", "0") or 0),
         timeout=float(os.environ.get("PORTERO_TIMEOUT", "10") or 10),
+        lectura=float(os.environ.get("PORTERO_LECTURA", "10") or 10),
     )
