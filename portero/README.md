@@ -40,6 +40,7 @@ Para no desviar a un cliente por error:
 | `reglas.py` | La decisión (usa las reglas de `tienda/reglas_vigia.py` sin cambiarlas) |
 | `datos_falsos.py` | Siembra la copia con usuarios, direcciones, pedidos y reseñas inventados (`@ejemplo.invalid`) |
 | `generar_pruebas.py` | Convierte los ataques grabados en `tests/test_desde_ataques.py` |
+| `informe.py` | Arma `INFORME_ATAQUES.md`: una fila por ataque (OWASP, prueba, resultado, qué lo frena) |
 | `levantar.sh` | Levanta real, copia y portero en `127.0.0.1` |
 | `memoria.py` | Guarda las IPs marcadas (con motivo y hora) para que sobrevivan a un reinicio |
 | `estado.py` | Panel en la terminal: `python -m portero.estado [--seguir]` |
@@ -118,6 +119,16 @@ Después, convertir los ataques en pruebas y correrlas contra la tienda real:
 python -m portero.generar_pruebas        # "13 ataques únicos -> tests/test_desde_ataques.py"
 python -m pytest -q tests
 ```
+
+Informe para mostrar (una fila por ataque único: hora, IP a medias, qué intentó, OWASP Top 10,
+real o copia, prueba generada, si pasa contra la real y qué lo frena en el código):
+
+```bash
+python -m portero.informe                                  # con portero
+python -m portero.informe --registro instance/registro.jsonl   # sin portero (registro de la tienda)
+```
+
+Escribe `INFORME_ATAQUES.md` y `INFORME_ATAQUES_pruebas.py` (tienen datos reales: no se suben).
 
 Cada prueba generada repite un ataque (método + ruta + parámetros, sin secretos) contra una
 tienda real nueva y verifica: que no hay error 500, que no se filtra nada (errores internos,
