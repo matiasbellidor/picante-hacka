@@ -2,7 +2,7 @@
 
 Tienda online en Flask con defensa activa. Un proxy propio, **el portero**, revisa cada visita. Si detecta un ataque claro, lo desvía a una copia de la tienda con datos inventados. Ahí registra lo que hace el atacante y cada intento se convierte en una prueba automática contra la tienda real.
 
-| | |
+| Ficha | Detalle |
 |---|---|
 | **Contexto** | Picanthon 2026, hackathon de seguridad web de Picante (diciembre de 2026) |
 | **Desafío** | Construir una tienda con 10 funciones obligatorias que después ataca Faraday, la auditoría ofensiva de la competencia |
